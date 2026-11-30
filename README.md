@@ -4,6 +4,8 @@ BYOT is a native iOS client for [OpenCode](https://opencode.ai), the open-source
 
 [**Download on the App Store**](https://apps.apple.com/us/app/byot/id6782403920) · [byot.app](https://byot.app)
 
+> Looking for the official OpenCode iOS app from Anomaly? Get it [on the App Store](https://apps.apple.com/us/app/opencode/id6788226734). BYOT is an independent, community-built client.
+
 <p align="center">
   <img src="docs/app-store/screenshots/en-US/iphone-6.9/01-sessions.png" alt="Sessions across projects on a Mac mini server, with live Working and Idle status" width="32%">
   <img src="docs/app-store/screenshots/en-US/iphone-6.9/02-live-turn.png" alt="A live turn: reasoning, search, read, write, and edit tool calls with task progress" width="32%">
