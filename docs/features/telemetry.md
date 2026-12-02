@@ -38,14 +38,18 @@ IP-based identity.
 
 ## Vendor
 
-PostHog Cloud, US region (`us.i.posthog.com`), project 476731. The SDK runs
+PostHog Cloud, US region (`us.i.posthog.com`), project 783101 ("byot", in
+its own free organization "byot", since 2026-12-01). Builds made before that
+send to project 476731 (now named "lifayuan"), which still holds byot's history and
+the same transformation; the app moved to its own project because 476731 is
+mostly another product's traffic. The SDK runs
 with every automatic capture off: no lifecycle or screen events, no
 swizzling, no feature flags, no remote config, no session replay, no
 exception capture, no surveys. A `PostHogPropertiesSanitizer` drops any
 custom key outside the schema below and these context keys: `$device_name`,
 `$timezone`, `$locale`, `$screen_height`, `$screen_width`, `$network_wifi`,
 `$network_cellular`, `$set`, `$set_once`. PostHog derives a country from the
-request address; a "Filter Properties" transformation on project 476731
+request address; a "Filter Properties" transformation on project 783101
 drops the city, postal code, coordinates, subdivision and time-zone fields
 that its GeoIP step adds, so country and continent are the only location.
 
@@ -141,5 +145,5 @@ the network type, city-level location.
   -only-testing:BYOTTests/BYOTTelemetryConsentTests
   -only-testing:BYOTTests/BYOTTelemetryVocabularyTests`
 - On a device: turn usage data on in About byot, send a prompt, then look for
-  `turn_requested` and `turn_completed` in PostHog project 476731 with
+  `turn_requested` and `turn_completed` in PostHog project 783101 with
   `$is_testflight = true`.
