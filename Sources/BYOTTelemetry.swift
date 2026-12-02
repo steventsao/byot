@@ -93,7 +93,7 @@ final class BYOTTelemetry: @unchecked Sendable {
     static let disableEnvironment = "BYOT_TELEMETRY_DISABLED"
     static let shippingBundleIdentifier = "com.steventsao.byot"
     /// A PostHog project token only accepts writes; it is public by design.
-    static let projectToken = "phc_o7tybZgZzgjjVQE8b54kSRqEW2Q2g6yLznpbk6SyKvw5"
+    static let projectToken = "phc_Azk4Zh9XmCaESbXYesDujMzyVH3D3mNZdKbPM7Wk6Bdm"
     static let host = "https://us.i.posthog.com"
     /// Longer strings are free text by definition and drop the event.
     static let maximumStringLength = 64
