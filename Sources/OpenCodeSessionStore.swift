@@ -1288,8 +1288,20 @@ final class OpenCodeSessionStore: ObservableObject {
             try Task.checkCancellation()
             guard isCurrentPromptDispatch(dispatchID) else { return }
             submittedPrompts[prompt.messageID] = prompt
-            try await service.sendPrompt(sessionID: session.id, directory: directory,
-                                         workspace: workspace, prompt: prompt)
+            do {
+                try await service.sendPrompt(sessionID: session.id, directory: directory,
+                                             workspace: workspace, prompt: prompt)
+            } catch where Self.shouldRetryTransientSendError(
+                error,
+                prompt: prompt,
+                observedServerActivity: promptQueue.hasObservedServerActivity
+            ) {
+                try await Task.sleep(for: .milliseconds(400))
+                try Task.checkCancellation()
+                guard isCurrentPromptDispatch(dispatchID) else { return }
+                try await service.sendPrompt(sessionID: session.id, directory: directory,
+                                             workspace: workspace, prompt: prompt)
+            }
             try Task.checkCancellation()
             guard isCurrentPromptDispatch(dispatchID) else { return }
             let observedServerActivity = promptQueue.hasObservedServerActivity
@@ -1333,6 +1345,20 @@ final class OpenCodeSessionStore: ObservableObject {
             let server = BYOTTelemetry.shared.block == nil ? await service.telemetryServer() : nil
             BYOTTelemetry.shared.record(.errorOccurred, BYOTTelemetryOpenCode.errorOccurred(detail, surface: .send, server: server))
         }
+    }
+
+    /// Retry a plain prompt once when a stale mobile keep-alive or TLS session
+    /// drops before the server acknowledges the turn (-1005 / -1200). Slash and
+    /// shell commands are never retried automatically.
+    static func shouldRetryTransientSendError(
+        _ error: any Error,
+        prompt: OpenCodeQueuedPrompt,
+        observedServerActivity: Bool
+    ) -> Bool {
+        guard prompt.command == nil, observedServerActivity == false else { return false }
+        guard let code = BYOTTelemetryOpenCode.urlErrorCode(error) else { return false }
+        return code == URLError.networkConnectionLost.rawValue
+            || code == URLError.secureConnectionFailed.rawValue
     }
 
     func reloadModels() async {

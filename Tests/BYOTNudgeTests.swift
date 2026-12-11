@@ -38,6 +38,21 @@ struct BYOTNudgeTests {
         #expect(gate.completedTurns == 6)
     }
 
+    @Test("Later raises the bar above current turns for heavy users")
+    func laterForHeavyUsers() throws {
+        let gate = try makeGate()
+        let start = Date(timeIntervalSince1970: 1_800_000_000)
+        // First ask at turn 3, then heavy use during the cooldown.
+        for _ in 0..<25 { _ = gate.recordValueMoment(now: start) }
+        let later = start.addingTimeInterval(BYOTNudgeGate.cooldown)
+        #expect(gate.recordValueMoment(now: later) == .star)
+        #expect(gate.completedTurns == 26)
+        gate.recordLater(now: later)
+        #expect(gate.threshold == 52)
+        let nextCooldown = later.addingTimeInterval(BYOTNudgeGate.cooldown)
+        #expect(gate.recordValueMoment(now: nextCooldown) == nil)
+    }
+
     @Test("After the repo was opened, the ask becomes Apple's review prompt")
     func starredThenReview() throws {
         let gate = try makeGate()

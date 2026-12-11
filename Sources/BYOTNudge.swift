@@ -59,9 +59,12 @@ struct BYOTNudgeGate {
         return hasStarred ? .review : .star
     }
 
-    /// "Later": wait for the cooldown and twice as many turns.
+    /// "Later": wait for the cooldown and twice as many turns. Anchor to
+    /// `completedTurns` as well so heavy users who already blew past the
+    /// initial bar during a cooldown are not re-asked every six days.
     func recordLater(now: Date = .now) {
-        defaults.set(threshold * 2, forKey: Self.thresholdKey)
+        let nextThreshold = max(threshold, completedTurns) * 2
+        defaults.set(nextThreshold, forKey: Self.thresholdKey)
         defaults.set(now, forKey: Self.lastAskedKey)
     }
 
