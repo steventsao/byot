@@ -23,8 +23,14 @@ enum OpenCodeCompatibilityEvaluator {
         health: OpenCodeHealth,
         serverProtocol: OpenCodeServerProtocol
     ) -> OpenCodeCompatibility {
-        if serverProtocol == .v2, health.healthy {
-            return .degraded(reason: String(localized: "OpenCode 2. Some server features may be unavailable."))
+        // Mirrors the official OpenCode app (packages/app/src/runtime/server/
+        // health-machine.ts): a v2 server that answers /api/info is healthy, with
+        // no degraded tier and no version gate. Missing v2 features are gated per
+        // feature from the server's openapi, not here. The v1 version rules below
+        // don't apply to v2 version strings.
+        if serverProtocol == .v2 {
+            guard health.healthy else { return evaluate(health: health) }
+            return .compatible(isVerifiedBaseline: false)
         }
         return evaluate(health: health)
     }

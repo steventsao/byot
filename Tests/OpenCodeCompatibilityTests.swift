@@ -123,6 +123,74 @@ struct OpenCodeCompatibilityTests {
         }
     }
 
+    @Test("Healthy OpenCode 2 servers are compatible for any version string (#130)")
+    func healthyV2Compatible() {
+        for raw in ["2.2.0", "2.3.7", "2.4.1", "2.0.0-beta.3", "0.0.0-beta-17595", "latest", "", "dev"] {
+            let health = OpenCodeHealth(healthy: true, version: raw)
+            let verdict = OpenCodeCompatibilityEvaluator.evaluate(health: health, serverProtocol: .v2)
+            #expect(verdict == .compatible(isVerifiedBaseline: false), "v2 \(raw.debugDescription) got \(verdict)")
+
+            let summary = OpenCodeCompatibilitySummary(
+                verdict: verdict,
+                health: health,
+                capabilityProbe: .unavailable,
+                serverProtocol: .v2
+            )
+            #expect(summary.state == .compatible)
+            #expect(summary.detail == nil)
+            #expect(summary.stateTitle == "Compatible (OpenCode 2)")
+        }
+    }
+
+    @Test("Unhealthy OpenCode 2 servers stay unsupported")
+    func unhealthyV2Unsupported() {
+        let verdict = OpenCodeCompatibilityEvaluator.evaluate(
+            health: OpenCodeHealth(healthy: false, version: "2.4.1"),
+            serverProtocol: .v2
+        )
+        guard case .unsupported = verdict else {
+            Issue.record("Expected unsupported, got \(verdict)")
+            return
+        }
+    }
+
+    @Test("v1 protocol keeps the v1 version rules")
+    func v1ProtocolRulesUnchanged() {
+        func verdict(_ raw: String) -> OpenCodeCompatibility {
+            OpenCodeCompatibilityEvaluator.evaluate(
+                health: OpenCodeHealth(healthy: true, version: raw),
+                serverProtocol: .v1
+            )
+        }
+        #expect(verdict("1.18.10") == .compatible(isVerifiedBaseline: true))
+        #expect(verdict("1.19.0") == .compatible(isVerifiedBaseline: false))
+        for raw in ["1.18.0", "1.18.9", "latest"] {
+            guard case .degraded = verdict(raw) else {
+                Issue.record("Expected degraded for v1 \(raw), got \(verdict(raw))")
+                continue
+            }
+        }
+        for raw in ["1.17.9", "0.9.9"] {
+            guard case .unsupported = verdict(raw) else {
+                Issue.record("Expected unsupported for v1 \(raw), got \(verdict(raw))")
+                continue
+            }
+        }
+    }
+
+    @Test("Profiles saved before the protocol field decode as v1")
+    func legacySummaryDecodesWithoutProtocol() throws {
+        let summary = try JSONDecoder().decode(
+            OpenCodeCompatibilitySummary.self,
+            from: Data(
+                #"{"state":"compatible","serverVersion":"1.19.0","isVerifiedBaseline":false,"capabilitiesAvailable":false,"advertisedCapabilities":[]}"#
+                    .utf8
+            )
+        )
+        #expect(summary.serverProtocol == nil)
+        #expect(summary.stateTitle == "Compatible (newer, unverified)")
+    }
+
     @Test("1.18.0 through 1.18.9 degrade instead of blocking")
     func olderSupportedVersionsDegrade() {
         for raw in ["1.18.0", "1.18.9"] {

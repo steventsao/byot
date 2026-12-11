@@ -2647,6 +2647,16 @@
         }
       }
     },
+    "Compatible (OpenCode 2)" : {
+      "localizations" : {
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "兼容（OpenCode 2）"
+          }
+        }
+      }
+    },
     "Compatible (verified baseline)" : {
       "localizations" : {
         "zh-Hans" : {
@@ -6930,16 +6940,6 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "不支持 OpenCode 2（%1$@）。此 App 需要 OpenCode %2$@+（v1）。"
-          }
-        }
-      }
-    },
-    "OpenCode 2. Some server features may be unavailable." : {
-      "localizations" : {
-        "zh-Hans" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "OpenCode 2。部分服务器功能可能不可用。"
           }
         }
       }
