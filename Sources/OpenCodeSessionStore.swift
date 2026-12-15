@@ -74,6 +74,8 @@ final class OpenCodeSessionStore: ObservableObject {
     @Published private(set) var todoProgress = OpenCodeTodoProgress()
     @Published private(set) var revertMessageID: String?
     @Published private(set) var restoredPrompt: OpenCodeRestoredPrompt?
+    /// Reply text the user chose to quote, waiting for the composer (#137).
+    @Published private(set) var quotedReply: OpenCodeQuotedReply?
     @Published private(set) var forkedSession: OpenCodeSession?
     @Published private(set) var childSessions: [OpenCodeSession] = []
     @Published private(set) var parentSession: OpenCodeSession?
@@ -721,6 +723,14 @@ final class OpenCodeSessionStore: ObservableObject {
     }
 
     func consumeRestoredPrompt() { restoredPrompt = nil }
+
+    /// Hands reply text to the composer as a quote; the draft keeps what it has.
+    func quoteInReply(_ text: String) {
+        guard OpenCodeReplyQuote.block(text) != nil else { return }
+        quotedReply = OpenCodeQuotedReply(text: text)
+    }
+
+    func consumeQuotedReply() { quotedReply = nil }
     func consumeForkedSession() { forkedSession = nil }
 
     func performSessionAction(_ action: OpenCodeSessionAction, messageID: String? = nil) async {
@@ -2727,3 +2737,5 @@ final class OpenCodeSessionStore: ObservableObject {
     }
 #endif
 }
+
+extension OpenCodeSessionStore: AgentTextQuoteTarget {}

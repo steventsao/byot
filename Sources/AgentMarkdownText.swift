@@ -296,14 +296,26 @@ struct AgentTextMenu {
     var actions: [AgentTextMenuAction] = []
 }
 
+/// Where "Quote in reply" (#137) sends text: the whole reply from its menu,
+/// or just the selection from Select text.
+@MainActor
+protocol AgentTextQuoteTarget: AnyObject {
+    func quoteInReply(_ text: String)
+}
+
 extension EnvironmentValues {
     @Entry var agentTextMenu = AgentTextMenu()
+    /// An object, not a closure, so rows that set it compare equal on redraw
+    /// and a long running turn doesn't re-render every reply. Nil where there
+    /// is no composer to reply in.
+    @Entry var agentTextQuoteTarget: (any AgentTextQuoteTarget)? = nil
 }
 
 struct AgentMarkdownText: View {
     let text: String
     @State private var selection: AgentTextSelection?
     @Environment(\.agentTextMenu) private var menu
+    @Environment(\.agentTextQuoteTarget) private var quoteTarget
 
     var body: some View {
         VStack(alignment: .leading, spacing: 12) {
@@ -320,6 +332,12 @@ struct AgentMarkdownText: View {
                 UIPasteboard.general.string = text
                 AgentHaptics.send()
             }
+            if let quoteTarget {
+                Button("Quote in reply", systemImage: "text.quote") {
+                    quoteTarget.quoteInReply(text)
+                    AgentHaptics.send()
+                }
+            }
             if !menu.actions.isEmpty {
                 Divider()
                 ForEach(menu.actions) { action in
@@ -331,11 +349,27 @@ struct AgentMarkdownText: View {
         .accessibilityAction(named: "Select text") {
             selection = AgentTextSelection(text: text)
         }
-        .sheet(item: $selection) { AgentTextSelectionSheet(selection: $0) }
+        .modifier(AgentQuoteAccessibilityAction(text: text, target: quoteTarget))
+        .sheet(item: $selection) { AgentTextSelectionSheet(selection: $0, quoteTarget: quoteTarget) }
     }
 
     private var blocks: [AgentMarkdownBlock] {
         AgentMarkdownParser.parse(text)
+    }
+}
+
+/// VoiceOver's "Quote in reply", only where there is a composer to quote into.
+private struct AgentQuoteAccessibilityAction: ViewModifier {
+    let text: String
+    let target: (any AgentTextQuoteTarget)?
+
+    @ViewBuilder
+    func body(content: Content) -> some View {
+        if let target {
+            content.accessibilityAction(named: Text("Quote in reply")) { target.quoteInReply(text) }
+        } else {
+            content
+        }
     }
 }
 

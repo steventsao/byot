@@ -40,4 +40,16 @@ struct AgentTextSelectionTests {
         let font = document.attribute(.font, at: bold, effectiveRange: nil) as? UIFont
         #expect(font?.fontDescriptor.symbolicTraits.contains(.traitBold) == true)
     }
+
+    @Test("Quote in reply offers only a non-empty selection, exactly as selected (#137)")
+    func quoteSelection() {
+        let view = AgentSelectableText.makeTextView()
+        view.attributedText = AgentSelectionDocument.render("First paragraph.\n\nSecond café 👩🏽‍💻 line.")
+        let range = (view.text as NSString).range(of: "café 👩🏽‍💻")
+        #expect(AgentSelectableText.selectedText(in: view, range: range) == "café 👩🏽‍💻")
+        #expect(AgentSelectableText.selectedText(in: view, range: NSRange(location: 3, length: 0)) == nil)
+        let gap = (view.text as NSString).range(of: "\n\n")
+        #expect(AgentSelectableText.selectedText(in: view, range: gap) == nil)
+        #expect(AgentSelectableText.selectedText(in: view, range: NSRange(location: NSNotFound, length: 0)) == nil)
+    }
 }

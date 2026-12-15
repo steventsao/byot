@@ -291,6 +291,15 @@ struct OpenCodeSessionComposerView: View {
             }
             store.consumeRestoredShellCommand()
         }
+        .onChange(of: store.quotedReply) { _, quote in
+            guard let quote else { return }
+            // A quote is message text, so the composer leaves shell mode; what
+            // was typed stays, above the quote.
+            setShellMode(false, refocus: false)
+            text = OpenCodeReplyQuote.appending(quote.text, to: text)
+            isFocused = true
+            store.consumeQuotedReply()
+        }
         .onChange(of: remoteReferences) { _, _ in saveDraft() }
         .onChange(of: attachments) { _, _ in saveDraftAttachments() }
         .task {

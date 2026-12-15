@@ -1897,6 +1897,16 @@
         }
       }
     },
+    "Automatic, %@" : {
+      "localizations" : {
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "自动，%@"
+          }
+        }
+      }
+    },
     "Back to main session" : {
       "localizations" : {
         "zh-Hans" : {
@@ -8178,6 +8188,16 @@
         }
       }
     },
+    "Quote in reply" : {
+      "localizations" : {
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "引用回复"
+          }
+        }
+      }
+    },
     "Ran %lld commands" : {
       "localizations" : {
         "zh-Hans" : {
@@ -9138,6 +9158,16 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "在 %2$@ 上的 %1$@ 中运行"
+          }
+        }
+      }
+    },
+    "Server default · last reply used %@" : {
+      "localizations" : {
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "服务器默认 · 上次回复使用 %@"
           }
         }
       }

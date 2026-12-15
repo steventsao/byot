@@ -781,6 +781,11 @@ struct OpenCodeSessionScreen: View {
                             .disabled(action.isDisabled)
                     }
                 }
+        } else if store.subagentFamily == nil {
+            // Long-press a reply, or select part of it, to quote it into the
+            // composer (#137). Subagent sessions have no composer.
+            OpenCodeMessageView(message: message, turnMessageID: turnMessageID(for: message))
+                .environment(\.agentTextQuoteTarget, store)
         } else {
             OpenCodeMessageView(message: message, turnMessageID: turnMessageID(for: message))
         }

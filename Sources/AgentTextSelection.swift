@@ -11,11 +11,24 @@ struct AgentTextSelection: Identifiable {
 
 struct AgentTextSelectionSheet: View {
     let selection: AgentTextSelection
+    /// Offered in the edit menu for the selected text; the sheet then closes
+    /// so the quote shows in the composer.
+    var quoteTarget: (any AgentTextQuoteTarget)? = nil
     @Environment(\.dismiss) private var dismiss
+
+    private var onQuote: (@MainActor (String) -> Void)? {
+        guard let quoteTarget else { return nil }
+        let dismiss = dismiss
+        return { selected in
+            quoteTarget.quoteInReply(selected)
+            dismiss()
+        }
+    }
 
     var body: some View {
         NavigationStack {
-            AgentSelectableText(text: selection.text, isCode: selection.isCode, language: selection.language)
+            AgentSelectableText(text: selection.text, isCode: selection.isCode, language: selection.language,
+                                onQuote: onQuote)
                 .navigationTitle(selection.isCode ? "Select code" : "Select text")
                 .navigationBarTitleDisplayMode(.inline)
                 .toolbar {
@@ -36,14 +49,43 @@ struct AgentSelectableText: UIViewRepresentable {
     let text: String
     var isCode = false
     var language: BYOTSyntaxLanguage? = nil
+    var onQuote: (@MainActor (String) -> Void)? = nil
     @Environment(\.dynamicTypeSize) private var dynamicTypeSize
     @Environment(\.colorScheme) private var colorScheme
 
+    func makeCoordinator() -> Coordinator { Coordinator() }
+
     func makeUIView(context: Context) -> UITextView {
-        Self.makeTextView()
+        let view = Self.makeTextView()
+        view.delegate = context.coordinator
+        return view
+    }
+
+    /// Adds "Quote in reply" to the edit menu of a non-empty selection.
+    @MainActor
+    final class Coordinator: NSObject, UITextViewDelegate {
+        var onQuote: (@MainActor (String) -> Void)?
+
+        func textView(_ textView: UITextView, editMenuForTextIn range: NSRange,
+                      suggestedActions: [UIMenuElement]) -> UIMenu? {
+            guard let onQuote, let selected = AgentSelectableText.selectedText(in: textView, range: range)
+            else { return nil }
+            let quote = UIAction(title: String(localized: "Quote in reply"),
+                                 image: UIImage(systemName: "text.quote")) { _ in onQuote(selected) }
+            return UIMenu(children: suggestedActions + [quote])
+        }
+    }
+
+    /// The selected characters, or nil when nothing worth quoting is selected.
+    static func selectedText(in view: UITextView, range: NSRange) -> String? {
+        let whole = view.text as NSString
+        guard range.location != NSNotFound, range.length > 0, NSMaxRange(range) <= whole.length else { return nil }
+        let selected = whole.substring(with: range)
+        return OpenCodeReplyQuote.block(selected) == nil ? nil : selected
     }
 
     func updateUIView(_ view: UITextView, context: Context) {
+        context.coordinator.onQuote = onQuote
         let content = AgentSelectionDocument.render(text, isCode: isCode, language: language)
         guard !view.attributedText.isEqual(to: content) else { return }
         let selectedRange = view.selectedRange

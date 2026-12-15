@@ -62,3 +62,35 @@ struct OpenCodeComposerDraftStore {
         try encoder.encode(value).write(to: url, options: [.atomic, .completeFileProtection])
     }
 }
+
+/// Text from a reply the user asked to quote; the composer takes it once.
+struct OpenCodeQuotedReply: Identifiable, Equatable, Sendable {
+    let id = UUID()
+    let text: String
+}
+
+/// "Quote in reply" (#137): reply text becomes Markdown `> ` lines in the draft.
+enum OpenCodeReplyQuote {
+    /// The quote as Markdown block-quote lines, or nil when there is nothing
+    /// to quote. Blank lines inside stay in the quote as a bare `>`.
+    nonisolated static func block(_ text: String) -> String? {
+        let lines = text
+            .replacingOccurrences(of: "\r\n", with: "\n")
+            .replacingOccurrences(of: "\r", with: "\n")
+            .split(separator: "\n", omittingEmptySubsequences: false)
+            .map { $0.replacing(/\s+$/, with: "") }
+        guard let first = lines.firstIndex(where: { !$0.isEmpty }),
+              let last = lines.lastIndex(where: { !$0.isEmpty }) else { return nil }
+        return lines[first...last]
+            .map { $0.isEmpty ? ">" : "> \($0)" }
+            .joined(separator: "\n")
+    }
+
+    /// The draft with the quote added after what is already typed, then a
+    /// blank line so the reply starts on its own line. Nothing is replaced.
+    nonisolated static func appending(_ text: String, to draft: String) -> String {
+        guard let block = block(text) else { return draft }
+        let kept = draft.replacing(/\s+$/, with: "")
+        return kept.isEmpty ? "\(block)\n\n" : "\(kept)\n\n\(block)\n\n"
+    }
+}
