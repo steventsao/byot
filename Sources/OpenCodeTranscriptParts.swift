@@ -46,11 +46,13 @@ enum OpenCodeTranscriptLayout {
     /// A prompt shows only what the user wrote, as upstream clients do: the
     /// synthetic text OpenCode adds for attached files and resources stays
     /// out of the pill, since the attachment itself is already shown.
+    /// Text that is only spaces and line breaks parses to no Markdown blocks,
+    /// so it would draw an empty prompt pill or a blank slot in a reply
+    /// (TestFlight AKKKHLpgDKdbfusZeotHt7Y).
     static func isVisible(_ part: OpenCodePart, inPrompt: Bool = false) -> Bool {
         switch part.type {
         case "text" where inPrompt && part.synthetic == true: false
-        case "text" where part.synthetic == true: part.text?.trimmedNonEmpty != nil
-        case "text", "reasoning": part.text?.isEmpty == false
+        case "text", "reasoning": part.text?.trimmedNonEmpty != nil
         case "tool": part.state != nil
         case "patch": part.files?.isEmpty == false
         case "step-finish": OpenCodeStepSummary(part: part) != nil

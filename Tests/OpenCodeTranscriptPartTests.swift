@@ -483,6 +483,23 @@ struct OpenCodeTranscriptPartTests {
         #expect([typed, read, contents, ignored, file].filter(\.isAuthoredText).map(\.id) == ["p1"])
     }
 
+    @Test(
+        "Text that is only whitespace takes no pill and no reply slot",
+        .bug(id: "ASC-AKKKHLpgDKdbfusZeotHt7Y")
+    )
+    func whitespaceTextDrawsNothing() {
+        // It parses to no Markdown blocks, so a prompt made of it drew a pill
+        // with nothing inside, and a reply drew an empty slot above the next row.
+        let blank = make("b", "text", text: " \n\n ")
+        #expect(AgentMarkdownParser.parse(blank.text ?? "").isEmpty)
+        #expect(OpenCodeTranscriptLayout.items(for: [blank], inPrompt: true).isEmpty)
+        #expect(OpenCodeTranscriptLayout.items(for: [blank]).isEmpty)
+        #expect(!OpenCodeTranscriptLayout.isVisible(make("r", "reasoning", text: "\n")))
+
+        let typed = make("t", "text", text: "\nShip it")
+        #expect(OpenCodeTranscriptLayout.items(for: [blank, typed], inPrompt: true).map(\.id) == ["t"])
+    }
+
     @Test("Synthetic text outside a prompt is collapsed context, not agent prose")
     func syntheticContextOutsidePrompt() throws {
         let note = try part(#""type":"text","synthetic":true,"text":"<env>\ncwd: /repo\n</env>""#)
