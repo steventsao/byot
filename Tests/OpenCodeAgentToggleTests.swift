@@ -148,10 +148,11 @@ struct OpenCodeAgentToggleTests {
             ], isV2: true))
             #expect(store.currentAgentID == target)
         }
+        let current = store.currentAgentID
         store.handle(OpenCodeEvent(id: "evt_other", type: "session.next.agent.switched", properties: [
             "sessionID": .string("ses_other"), "agent": .string("docs"),
         ], isV2: true))
-        #expect(store.currentAgentID == "build", "Other sessions' switches are ignored")
+        #expect(store.currentAgentID == current, "Other sessions' switches are ignored")
         store.selectAgent("plan")
         store.handle(OpenCodeEvent(id: "evt_late", type: "session.next.agent.switched", properties: [
             "sessionID": .string("ses_a"), "agent": .string("build"),
