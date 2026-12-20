@@ -691,7 +691,7 @@ final class OpenCodeSessionStore: ObservableObject {
             return true
         }
         // Another client (TUI, web, `plan_exit`) switched this v2 session's agent.
-        if event.type == "session.agent.switched" || event.type == "session.next.agent.switched",
+        if ["session.agent.switched", "session.next.agent.switched", "session.agent.selected"].contains(event.type),
            event.sessionID == session.id, let agent = event.properties["agent"]?.stringValue {
             composerCatalog.inheritedAgent = agent
             return true

@@ -42,6 +42,11 @@ struct OpenCodeV2EventReducer: Sendable {
         return "session." + type.dropFirst(nextPrefix.count)
     }
 
+    /// `evt_…` → `msg_…`; nil for an ID of any other shape.
+    static func messageID(fromEvent eventID: String) -> String? {
+        eventID.hasPrefix("evt_") ? "msg_" + eventID.dropFirst(4) : nil
+    }
+
     mutating func apply(_ event: OpenCodeEvent, to messages: inout [OpenCodeMessageEnvelope]) -> Outcome {
         guard let sessionID = event.sessionID else { return .unresolved }
         if seen.contains(event.id) { return .unchanged }
@@ -76,10 +81,13 @@ struct OpenCodeV2EventReducer: Sendable {
             return upsertProjection(["id": .string(id), "type": .string(type == "session.synthetic" ? "synthetic" : "system"),
                 "text": data["text"] ?? .string(""), "time": .object(["created": .number(created)])],
                 sessionID: sessionID, in: &messages)
-        case "session.agent.switched", "session.model.switched":
-            guard let id = data["messageID"]?.stringValue else { return .unresolved }
+        case "session.agent.switched", "session.model.switched", "session.agent.selected", "session.model.selected":
+            // Released servers name these `.selected` and send no messageID; the
+            // projection derives it from the event ID, as upstream's
+            // SessionMessage.ID.fromEvent does.
+            guard let id = data["messageID"]?.stringValue ?? Self.messageID(fromEvent: event.id) else { return .unresolved }
             var payload: [String: OpenCodeJSONValue] = ["id": .string(id), "time": .object(["created": .number(created)])]
-            if type == "session.agent.switched" {
+            if type.hasPrefix("session.agent.") {
                 payload["type"] = .string("agent-switched"); payload["agent"] = data["agent"]
             } else {
                 payload["type"] = .string("model-switched"); payload["model"] = data["model"]
@@ -113,6 +121,12 @@ struct OpenCodeV2EventReducer: Sendable {
              "session.compaction.started", "session.compaction.delta":
             // Admission, relocation and retries carry no transcript content;
             // compaction becomes a message only once its summary has ended.
+            return .unchanged
+        case "session.step.first-token", "session.step.streamed", "session.tool.durable",
+             "session.usage.updated", "session.viewed", "session.metadata.updated", "session.permissions",
+             "session.instructions.updated", "session.archived", "session.unarchived",
+             "session.asset.added", "session.asset.updated", "session.asset.removed":
+            // Timing marks, bookkeeping and list state: nothing the transcript shows.
             return .unchanged
         default:
             break

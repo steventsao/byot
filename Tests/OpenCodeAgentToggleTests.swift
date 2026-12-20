@@ -141,7 +141,7 @@ struct OpenCodeAgentToggleTests {
     func v2SwitchEvent() async throws {
         let (store, _, defaults) = try await makeStore(messages: [])
         defer { defaults.cleanUp() }
-        for type in ["session.next.agent.switched", "session.agent.switched"] {
+        for type in ["session.next.agent.switched", "session.agent.switched", "session.agent.selected"] {
             let target = store.currentAgentID == "plan" ? "build" : "plan"
             store.handle(OpenCodeEvent(id: UUID().uuidString, type: type, properties: [
                 "sessionID": .string("ses_a"), "messageID": .string("msg_x"), "agent": .string(target),

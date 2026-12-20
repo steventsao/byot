@@ -384,8 +384,9 @@ enum OpenCodeDiffReviewError: LocalizedError, Equatable {
 }
 
 /// Contract: OpenCode v1 1.18.29 (`/session/{id}/diff?messageID`, `/vcs`, `/vcs/diff?mode=git|branch`)
-/// and the v2 beta schema (`/api/vcs`, `/api/vcs/diff?mode=working|branch`). v2 has no
-/// per-session or per-turn diff route, so v2 review is working-copy based.
+/// and v2 (`/api/vcs`, `/api/vcs/diff?mode=working|branch`, and on released servers
+/// `/api/session/{sessionID}/diff?from` for one turn). The v2 betas had no turn route,
+/// and no v2 server has a whole-session diff, so each is read from the server's schema.
 struct OpenCodeDiffReviewService: OpenCodeDiffReviewServicing {
     let sessionID: String
     let directory: String
@@ -407,6 +408,8 @@ struct OpenCodeDiffReviewService: OpenCodeDiffReviewServicing {
         self.context = context
     }
 
+    private static let v2TurnDiffPath = "/api/session/{sessionID}/diff"
+
     func availability() async throws -> OpenCodeDiffAvailability {
         // A connection failure is retryable, not a missing feature.
         let connection = try await context()
@@ -415,17 +418,27 @@ struct OpenCodeDiffReviewService: OpenCodeDiffReviewServicing {
             let branch = try? await vcsBranch(connection)
             return .init(turn: true, uncommitted: branch?.isRepository == true, branch: branch)
         }
+        let turn = connection.supports(Self.v2TurnDiffPath)
         guard connection.supports("/api/vcs/diff") else {
+            if turn { return .init(turn: true) }
             return .init(unavailableReason: String(localized: "This OpenCode 2 server does not provide file changes yet."))
         }
         let branch = connection.supports("/api/vcs") ? try? await vcsBranch(connection) : nil
-        return .init(turn: false, uncommitted: branch?.isRepository ?? true, branch: branch)
+        return .init(turn: turn, uncommitted: branch?.isRepository ?? true, branch: branch)
     }
 
     func diffs(_ source: OpenCodeDiffSource, messageID: String?) async throws -> [OpenCodeDiff] {
         let connection = try await context()
         let v2 = connection.serverProtocol == .v2
         switch source {
+        case .turn where v2:
+            guard connection.supports(Self.v2TurnDiffPath) else { throw OpenCodeDiffReviewError.unsupported(source) }
+            guard let messageID else { throw OpenCodeDiffReviewError.missingTurn }
+            struct Response: Decodable { let data: [OpenCodeDiff] }
+            // `from` names the user message whose turn to diff; no `context` asks for full-file patches.
+            let response: Response = try await connection.transport.get(
+                ["api", "session", sessionID, "diff"], query: [URLQueryItem(name: "from", value: messageID)])
+            return response.data
         case .turn, .session:
             guard !v2 else { throw OpenCodeDiffReviewError.unsupported(source) }
             var query = locationQuery(v2: false)

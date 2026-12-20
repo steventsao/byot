@@ -189,6 +189,27 @@ struct OpenCodeV2StreamingTests {
         #expect(stream.tool == projected)
     }
 
+    @Test("Released servers' agent and model selections match refetched messages")
+    func selectedEventsMatchSnapshots() throws {
+        var reducer = OpenCodeTranscriptReducer()
+        // 2.x names these `.selected` and sends no messageID: the message takes the event's ID.
+        let events = [
+            #"{"id":"evt_01a","type":"session.agent.selected","data":{"timestamp":2,"sessionID":"ses_live","agent":"plan","previous":"build"}}"#,
+            #"{"id":"evt_01b","type":"session.model.selected","data":{"timestamp":3,"sessionID":"ses_live","model":{"id":"gpt-5","providerID":"openai"}}}"#,
+            #"{"id":"evt_01c","type":"session.step.first-token","data":{"timestamp":4,"sessionID":"ses_live","assistantMessageID":"msg_missing"}}"#,
+            #"{"id":"evt_01d","type":"session.tool.durable","data":{"timestamp":5,"sessionID":"ses_live","assistantMessageID":"msg_missing","id":"call_1","data":{}}}"#,
+            #"{"id":"evt_01e","type":"session.archived","data":{"timestamp":6,"sessionID":"ses_live"}}"#,
+        ]
+        let outcomes = try events.map { reducer.applyV2(try JSONDecoder().decode(OpenCodeEvent.self, from: Data($0.utf8))) }
+        #expect(outcomes == [.changed, .changed, .unchanged, .unchanged, .unchanged])
+        let snapshot = #"""
+            [{"id":"msg_01a","type":"agent-switched","agent":"plan","time":{"created":2}},
+             {"id":"msg_01b","type":"model-switched","model":{"id":"gpt-5","providerID":"openai"},"time":{"created":3}}]
+            """#
+        let objects = try JSONDecoder().decode([[String: OpenCodeJSONValue]].self, from: Data(snapshot.utf8))
+        #expect(reducer.messages == objects.compactMap { OpenCodeV2Normalization.message($0, sessionID: "ses_live") })
+    }
+
     @Test("Prompt, switch, context, shell and compaction events match refetched messages")
     func projectionEventsMatchSnapshots() throws {
         var reducer = OpenCodeTranscriptReducer()
