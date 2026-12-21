@@ -3,7 +3,7 @@
   "private": true,
   "description": "Pinned real upstream OpenCode servers for BYOT acceptance tests",
   "dependencies": {
-    "@opencode/cli": "2.0.32",
-    "opencode-ai": "1.18.29"
+    "@opencode/cli": "2.6.5",
+    "opencode-ai": "1.19.6"
   }
 }
