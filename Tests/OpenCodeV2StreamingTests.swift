@@ -35,6 +35,37 @@ struct OpenCodeV2StreamingTests {
         #expect(reducer.messages == fixture.messages)
     }
 
+    @Test("2.6 dates a queued prompt from its delivery, and queued compactions stay out of the transcript")
+    func inboxDelivery() throws {
+        var stream = LiveStream(prefix: "session.", timestampKey: nil)
+        // Shapes recorded from `opencode serve` 2.6.5.
+        #expect(try stream.send("inbox.enqueued", #""inboxID":"msg_two","item":{"type":"user","payload":{"text":"two"},"delivery":"queue"}"#) == .changed)
+        try stream.send("step.started", #""agent":"build","model":{"id":"m","providerID":"p"}"#)
+        #expect(stream.reducer.messages.map(\.id) == ["msg_two", "msg_live"])
+        #expect(try stream.send("inbox.delivery.changed", #""inboxID":"msg_two","delivery":"steer""#) == .unchanged)
+        #expect(try stream.send("inbox.delivered", #""inboxID":"msg_two""#) == .changed)
+        #expect(stream.reducer.messages.map(\.id) == ["msg_live", "msg_two"])
+        #expect(stream.reducer.messages.last?.info.time.created == 4)
+
+        #expect(try stream.send("inbox.enqueued", #""inboxID":"msg_c","item":{"type":"compaction","payload":{},"delivery":"steer"}"#) == .unchanged)
+        #expect(try stream.send("inbox.delivered", #""inboxID":"msg_c""#) == .unchanged)
+        #expect(try stream.send("compaction.failed", #""reason":"manual","inputID":"msg_c","error":{"type":"compaction.failed","message":"No"}"#) == .unchanged)
+        // Delivered without its admission having been seen: read the projection.
+        #expect(try stream.send("inbox.delivered", #""inboxID":"msg_missed""#) == .unresolved)
+        #expect(stream.reducer.messages.count == 2)
+    }
+
+    @Test("Only a completed compaction marks the transcript")
+    func unfinishedCompactions() throws {
+        func message(_ raw: String) throws -> OpenCodeMessageEnvelope? {
+            OpenCodeV2Normalization.message(
+                try JSONDecoder().decode([String: OpenCodeJSONValue].self, from: Data(raw.utf8)), sessionID: "ses_live")
+        }
+        #expect(try message(#"{"id":"c","type":"compaction","status":"failed","reason":"manual","error":{"type":"compaction.failed","message":"No"},"time":{"created":1}}"#) == nil)
+        #expect(try message(#"{"id":"c","type":"compaction","status":"running","reason":"auto","summary":"","time":{"created":1}}"#) == nil)
+        #expect(try message(#"{"id":"c","type":"compaction","status":"completed","reason":"auto","summary":"Done","time":{"created":1}}"#)?.parts.map(\.type) == ["compaction"])
+    }
+
     @Test("Text and reasoning fragments route by block ID, not only by the latest block")
     func blocksRouteByID() throws {
         var stream = LiveStream()

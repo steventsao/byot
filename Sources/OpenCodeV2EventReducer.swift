@@ -34,6 +34,8 @@ struct OpenCodeV2EventReducer: Sendable {
     private var blockOrder: [String] = []
     // Shell projections, by callID, so shell.ended can fill in the output.
     private var shells: [String: [String: OpenCodeJSONValue]] = [:]
+    // Inbox items that never become a message of their own (compactions, moves).
+    private var silentInbox: Set<String> = []
 
     /// Maps current `session.next.*` names onto the beta names so both
     /// generations share one reducer. Other names pass through unchanged.
@@ -59,12 +61,32 @@ struct OpenCodeV2EventReducer: Sendable {
 
         switch type {
         case "session.inbox.enqueued":
-            guard let item = data["item"]?.objectValue, item["type"] == .string("user"),
-                  let id = data["inboxID"]?.stringValue, var payload = item["payload"]?.objectValue else { return .unresolved }
+            guard let item = data["item"]?.objectValue, let id = data["inboxID"]?.stringValue else { return .unresolved }
+            if item["type"] == .string("compaction") || item["type"] == .string("move") {
+                // Work the server queued for itself; its own events report it.
+                if silentInbox.count >= Self.memoryLimit { silentInbox.removeAll(keepingCapacity: true) }
+                silentInbox.insert(id)
+                return .unchanged
+            }
+            guard item["type"] == .string("user"), var payload = item["payload"]?.objectValue else { return .unresolved }
             payload["id"] = .string(id); payload["type"] = .string("user")
             payload["time"] = .object(["created": .number(created)])
             return upsertProjection(payload, sessionID: sessionID, in: &messages)
+        case "session.inbox.delivered":
+            guard let id = data["inboxID"]?.stringValue else { return .unresolved }
+            if silentInbox.remove(id) != nil { return .unchanged }
+            // A queued prompt joins the conversation when it is delivered, and
+            // the server dates the message from that moment.
+            guard let index = messages.firstIndex(where: { $0.id == id }) else { return .unresolved }
+            guard created > 0, messages[index].info.time.created != created else { return .unchanged }
+            var message = messages[index]
+            message.info.time = OpenCodeMessageTime(created: created, completed: message.info.time.completed)
+            upsert(message, in: &messages)
+            return .changed
+        case "session.inbox.delivery.changed":
+            return .unchanged
         case "session.inbox.cancelled":
+            if let id = data["inboxID"]?.stringValue, silentInbox.remove(id) != nil { return .unchanged }
             let count = messages.count
             messages.removeAll { $0.id == data["inboxID"]?.stringValue }
             return messages.count == count ? .unchanged : .changed
@@ -118,7 +140,7 @@ struct OpenCodeV2EventReducer: Sendable {
                 "summary": data["text"] ?? .string(""), "recent": data["recent"] ?? .string(""),
                 "time": .object(["created": .number(created)])], sessionID: sessionID, in: &messages)
         case "session.prompt.admitted", "session.moved", "session.retried",
-             "session.compaction.started", "session.compaction.delta":
+             "session.compaction.started", "session.compaction.delta", "session.compaction.failed":
             // Admission, relocation and retries carry no transcript content;
             // compaction becomes a message only once its summary has ended.
             return .unchanged
@@ -255,11 +277,11 @@ struct OpenCodeV2EventReducer: Sendable {
             // Replayable checkpoints of a running tool; show its latest output.
             guard status == "running" else { return .unchanged }
             output = OpenCodeV2Normalization.toolOutputText(data["content"]) ?? output
-            metadata = OpenCodeToolState.retainedMetadata(data["structured"]?.objectValue) ?? metadata
+            metadata = OpenCodeToolState.retainedMetadata(OpenCodeV2Normalization.toolRecord(data)) ?? metadata
         case "session.tool.success":
             guard status != "completed" && status != "error" else { return .unchanged }
             status = "completed"; output = OpenCodeV2Normalization.toolOutputText(data["content"]); end = created
-            metadata = OpenCodeToolState.retainedMetadata(data["structured"]?.objectValue) ?? metadata
+            metadata = OpenCodeToolState.retainedMetadata(OpenCodeV2Normalization.toolRecord(data)) ?? metadata
         case "session.tool.failed":
             guard status != "completed" && status != "error" else { return .unchanged }
             status = "error"

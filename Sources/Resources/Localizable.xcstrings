@@ -7034,6 +7034,16 @@
         }
       }
     },
+    "OpenCode could not compact this session." : {
+      "localizations" : {
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "OpenCode 无法压缩此会话。"
+          }
+        }
+      }
+    },
     "OpenCode did not confirm compaction." : {
       "localizations" : {
         "zh-Hans" : {

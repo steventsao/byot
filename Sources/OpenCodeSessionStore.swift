@@ -1854,6 +1854,13 @@ final class OpenCodeSessionStore: ObservableObject {
             }
             settleTurnLocally(dismissingUnansweredPrompt: false)
             scheduleMessageRefresh()
+        case "session.compaction.failed":
+            // An automatic compaction that fails surfaces through the turn itself.
+            if event.properties["reason"]?.stringValue == "manual" {
+                errorMessage = OpenCodeFailure(message: String(localized: "OpenCode could not compact this session."),
+                                               details: event.properties["error"]?.objectValue).message
+            }
+            applyV2Transcript(event)
         case "session.retry.scheduled", "session.next.retried":
             statusMutationGeneration &+= 1
             applyEventStatus(.retry(attempt: Int(event.properties["attempt"]?.numberValue ?? 1),

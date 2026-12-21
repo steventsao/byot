@@ -52,7 +52,7 @@ struct OpenCodeToolPresentation: Equatable, Sendable {
         case "glob": String(localized: "Find files")
         case "grep": String(localized: "Search files")
         case "list": String(localized: "List files")
-        case "task": String(localized: "Subtask")
+        case "task", "subagent": String(localized: "Subtask")
         case "webfetch": String(localized: "Fetch webpage")
         case "todoread": String(localized: "Read tasks")
         case "todowrite": String(localized: "Update tasks")
@@ -115,7 +115,7 @@ struct OpenCodeToolPresentation: Equatable, Sendable {
             preferredKeys = ["pattern", "query", "path"]
         case "webfetch":
             preferredKeys = ["url"]
-        case "task":
+        case "task", "subagent":
             preferredKeys = ["description", "prompt"]
         default:
             preferredKeys = []

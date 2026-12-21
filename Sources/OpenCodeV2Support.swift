@@ -199,6 +199,10 @@ enum OpenCodeV2Normalization {
                 ),
                 parts: parts
             )
+        case "compaction" where ["running", "failed"].contains(object["status"]?.stringValue):
+            // 2.6 also lists compactions that are under way or failed. Neither
+            // shortened the context, so neither marks a boundary.
+            return nil
         case "compaction", "agent-switched", "model-switched":
             // Conversation markers render as the matching v1 part types.
             let model = object["model"]?.objectValue
@@ -329,7 +333,7 @@ enum OpenCodeV2Normalization {
                 output: toolOutputText(state["content"]),
                 error: state["error"]?.objectValue?["message"]?.stringValue,
                 time: toolTime,
-                metadata: OpenCodeToolState.retainedMetadata(state["structured"]?.objectValue)
+                metadata: OpenCodeToolState.retainedMetadata(toolRecord(state))
             )
         default:
             // Current servers project a pending tool's partial input as a
@@ -342,9 +346,14 @@ enum OpenCodeV2Normalization {
                 output: toolOutputText(state["content"]),
                 error: nil,
                 time: toolTime,
-                metadata: OpenCodeToolState.retainedMetadata(state["structured"]?.objectValue)
+                metadata: OpenCodeToolState.retainedMetadata(toolRecord(state))
             )
         }
+    }
+
+    /// A tool's own record: `metadata` since 2.6, `structured` before.
+    static func toolRecord(_ object: [String: OpenCodeJSONValue]) -> [String: OpenCodeJSONValue]? {
+        object["structured"]?.objectValue ?? object["metadata"]?.objectValue
     }
 
     static func toolOutputText(_ content: OpenCodeJSONValue?) -> String? {

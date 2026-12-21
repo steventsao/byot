@@ -6,7 +6,7 @@ Run on a Mac with Xcode, an installed iOS Simulator runtime, XcodeGen, npm, Pyth
 scripts/test-opencode-upstream.sh
 ```
 
-The runner installs the published upstream CLIs pinned in `package-lock.json`: OpenCode 1.18.29 (`opencode-ai`) and OpenCode 2.0.32 (`@opencode/cli`). Both packages link a bin named `opencode`, so the fixture runs each package's own binary. It does not replace the user's global OpenCode installation. Both servers run against fresh project, config, cache, state, and database directories. A local OpenAI-compatible model streams a deterministic response; no paid provider or existing server data is required.
+The runner installs the published upstream CLIs pinned in `package-lock.json`: OpenCode 1.19.6 (`opencode-ai`) and OpenCode 2.6.5 (`@opencode/cli`). Both packages link a bin named `opencode`, so the fixture runs each package's own binary. It does not replace the user's global OpenCode installation. Both servers run against fresh project, config, cache, state, and database directories. A local OpenAI-compatible model streams a deterministic response; no paid provider or existing server data is required.
 
 It then creates a dedicated iPhone 17 Pro simulator, trusts a short-lived local certificate in that simulator, builds the normal signed app, and runs all `BYOTTests` plus `OpenCodeUpstreamLiveUITests`. Production HTTPS, authentication, and Keychain code are exercised without a transport mock or app fixture launch argument. The simulator and owned server processes are removed on exit; the `.xcresult`, logs, upstream health/version records, and original screenshot attachments remain in the printed `/tmp/byot-upstream-e2e.*` directory.
 

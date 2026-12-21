@@ -1,9 +1,9 @@
 import Foundation
 
-/// A `task` tool call: the parent's handle on the subagent session it spawned.
+/// A `task` tool call (`subagent` on OpenCode 2.6): the parent's handle on the subagent session it spawned.
 /// OpenCode records the child's ID in the call's metadata (`sessionId`) as soon
 /// as the child exists, and repeats it in the result's `<task id="…">` wrapper.
-/// v2 projects the same record as the tool's `structured` state.
+/// v2 projects the same record as the tool's `structured` state, 2.6 as `metadata`.
 struct OpenCodeSubagentTask: Equatable, Sendable {
     /// The tool part's ID.
     let id: String
@@ -20,15 +20,22 @@ struct OpenCodeSubagentTask: Equatable, Sendable {
     /// Seconds from the call starting to its result, when both are known.
     let duration: TimeInterval?
 
+    static func isTask(_ part: OpenCodePart) -> Bool {
+        guard part.type == "tool", let tool = part.tool?.lowercased() else { return false }
+        return tool == "task" || tool == "subagent"
+    }
+
     init?(part: OpenCodePart) {
-        guard part.type == "tool", part.tool?.lowercased() == "task", let state = part.state else { return nil }
+        guard Self.isTask(part), let state = part.state else { return nil }
         let input = state.input
         id = part.id
         description = input?["description"]?.stringValue?.trimmedNonEmpty
-        agent = input?["subagent_type"]?.stringValue?.trimmedNonEmpty
+        agent = (input?["subagent_type"] ?? input?["agent"])?.stringValue?.trimmedNonEmpty
         let output = state.output?.trimmedNonEmpty
         sessionID = Self.childSessionID(metadata: state.metadata, output: output)
+        // 2.6 always returns at once: the call completes while its record still says `running`.
         isBackground = state.metadata?["background"] == .bool(true) || input?["background"] == .bool(true)
+            || (state.status == "completed" && state.metadata?["status"] == .string("running"))
         status = state.status.trimmingCharacters(in: .whitespacesAndNewlines).lowercased()
         result = output.flatMap(Self.resultText)
         error = state.error?.trimmedNonEmpty
@@ -84,7 +91,7 @@ struct OpenCodeSubagentTask: Equatable, Sendable {
         var seen = Set<String>()
         var ids: [String] = []
         for message in messages {
-            for part in message.parts where part.type == "tool" && part.tool?.lowercased() == "task" {
+            for part in message.parts where isTask(part) {
                 guard let state = part.state,
                       let id = childSessionID(metadata: state.metadata, output: state.output),
                       seen.insert(id).inserted else { continue }
@@ -95,7 +102,7 @@ struct OpenCodeSubagentTask: Equatable, Sendable {
     }
 
     static func containsTask(in messages: [OpenCodeMessageEnvelope]) -> Bool {
-        messages.contains { $0.parts.contains { $0.type == "tool" && $0.tool?.lowercased() == "task" } }
+        messages.contains { $0.parts.contains(where: isTask) }
     }
 }
 
