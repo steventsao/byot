@@ -113,14 +113,16 @@ struct OpenCodeSubagentTests {
         send("session.tool.input.started", ["name": .string("subagent")])
         send("session.tool.called", ["input": input, "executed": .bool(true)])
         send("session.tool.progress", ["metadata": started])
-        let running = try #require(OpenCodeSubagentTask(part: try #require(reducer.messages.first?.parts.first)))
+        let runningPart = try #require(reducer.messages.first?.parts.first)
+        let running = try #require(OpenCodeSubagentTask(part: runningPart))
         #expect(running.sessionID == "ses_v26child" && running.agent == "explore" && running.description == "Find callers")
         #expect(!running.isBackground)
         #expect(OpenCodeSubagentTask.sessionIDs(in: reducer.messages) == ["ses_v26child"])
         #expect(OpenCodeSubagentTask.containsTask(in: reducer.messages))
         send("session.tool.success", ["metadata": started, "content": output, "executed": .bool(true)])
         // The call returns at once while the child keeps working.
-        #expect(OpenCodeSubagentTask(part: try #require(reducer.messages.first?.parts.first))?.isBackground == true)
+        let finishedPart = try #require(reducer.messages.first?.parts.first)
+        #expect(OpenCodeSubagentTask(part: finishedPart)?.isBackground == true)
 
         let state = try #require(OpenCodeV2Normalization.toolState(
             ["status": .string("completed"), "input": input, "metadata": started, "content": output],
