@@ -27,6 +27,8 @@ final class OpenCodeUpstreamLiveUITests: XCTestCase {
             let model = app.buttons["Local acceptance fixture, BYOT Fixture"]
             XCTAssertTrue(model.waitForExistence(timeout: 10))
             model.tap()
+            // An empty composer folds its controls away once the model sheet takes focus.
+            XCTAssertTrue(focus(composer, in: app), "The composer must have keyboard focus to show its controls")
             // One tap moves to the next primary agent, like the TUI's Tab.
             let agentToggle = app.buttons["opencode-agent-picker"]
             XCTAssertTrue(agentToggle.waitForExistence(timeout: 10))
