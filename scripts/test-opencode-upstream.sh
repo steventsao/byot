@@ -23,10 +23,12 @@ trap 'exit 130' INT
 trap 'exit 143' TERM
 echo "E2E run: $run_root"
 mkdir -p "$tools_root"
+# npm 11 mistakes a symlinked prefix (/tmp on macOS) for a package of its own.
+tools_root=$(cd "$tools_root" && pwd -P)
 if ! cmp -s "$repo/scripts/e2e/package-lock.json" "$tools_root/package-lock.json" ||
    [ ! -x "$tools_root/node_modules/opencode-ai/bin/opencode.exe" ] || [ ! -x "$tools_root/node_modules/@opencode/cli/bin/opencode.exe" ]; then
   cp "$repo/scripts/e2e/package.json" "$repo/scripts/e2e/package-lock.json" "$tools_root/"
-  npm ci --prefix "$tools_root" --no-audit --no-fund
+  (cd "$tools_root" && npm ci --no-audit --no-fund)
 fi
 python3 "$repo/scripts/e2e/fixtures.py" --root "$run_root" --tools "$tools_root" >"$run_root/fixtures.log" 2>&1 &
 fixture_pid=$!
