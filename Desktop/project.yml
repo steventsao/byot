@@ -45,6 +45,10 @@ targets:
       # Kept read-only from ../Sources so the iPhone target remains untouched.
       - path: ../Shared/BYOTWidgetLink.swift
         group: Core
+      - path: ../Sources/AgentTextQuoteTarget.swift
+        group: Core
+      - path: ../Sources/BYOTActivityPhase.swift
+        group: Core
       - path: ../Sources/BYOTDurableQueue.swift
         group: Core
       - path: ../Sources/BYOTNudge.swift
@@ -60,6 +64,8 @@ targets:
       - path: ../Sources/BYOTTelemetry.swift
         group: Core
       - path: ../Sources/BYOTTelemetryOpenCode.swift
+        group: Core
+      - path: ../Sources/BYOTTelemetryProviderCatalog.swift
         group: Core
       - path: ../Sources/KeychainStore.swift
         group: Core
