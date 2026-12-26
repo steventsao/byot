@@ -208,6 +208,32 @@ struct OpenCodeDiffReviewServiceTests {
         #expect(transport.requests.count == 3)
     }
 
+    @Test("v2 reads one turn's changes when the server's schema has the session diff route")
+    func v2TurnDiff() async throws {
+        let transport = DiffTestTransport(profile: profile) { request in
+            if request.url!.path.hasSuffix("/api/vcs") {
+                return envelope(["branch": ["current": "main", "default": "main"]])
+            }
+            return .json(["data": [["file": "a.txt", "patch": patch, "additions": 1, "deletions": 0,
+                                    "status": "modified", "more": false]]])
+        }
+        var paths = try #require(try schema().objectValue?["paths"]?.objectValue)
+        paths["/api/session/{sessionID}/diff"] = .object(["get": .object([:])])
+        let service = makeService(transport, protocol: .v2, schema: .object(["paths": .object(paths)]))
+        #expect(try await service.availability().turn)
+        let diffs = try await service.diffs(.turn, messageID: "msg_user")
+        #expect(diffs.map(\.file) == ["a.txt"])
+        let request = try #require(transport.requests.last)
+        #expect(request.url!.path == "/opencode/api/session/ses_review/diff")
+        #expect(query(request, "from") == "msg_user")
+        await #expect(throws: OpenCodeDiffReviewError.missingTurn) { try await service.diffs(.turn, messageID: nil) }
+        await #expect(throws: OpenCodeDiffReviewError.unsupported(.session)) { try await service.diffs(.session, messageID: nil) }
+
+        let turnOnly = makeService(transport, protocol: .v2,
+                                   schema: .object(["paths": .object(["/api/session/{sessionID}/diff": .object(["get": .object([:])])])]))
+        #expect(try await turnOnly.availability() == .init(turn: true))
+    }
+
     @Test("v2 rejects another project's diff and never guesses missing routes")
     func v2Guards() async throws {
         let wrong = DiffTestTransport(profile: profile) { _ in

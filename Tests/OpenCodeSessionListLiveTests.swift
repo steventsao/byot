@@ -55,6 +55,19 @@ struct OpenCodeSessionListLiveTests {
         #expect(OpenCodeSessionListEvent(sync) == nil)
     }
 
+    @Test("v2 archive events update the list and bookkeeping events are ignored")
+    func v2ArchiveEvents() {
+        func event(_ type: String) -> OpenCodeEvent {
+            OpenCodeEvent(id: "evt_" + type, type: type, properties: ["sessionID": .string("ses_1")], isV2: true)
+        }
+        #expect(OpenCodeSessionListEvent(event("session.archived")) == .removed(sessionID: "ses_1"))
+        #expect(OpenCodeSessionListEvent(event("session.unarchived")) == .unarchived(sessionID: "ses_1"))
+        for type in ["session.viewed", "session.usage.updated", "session.metadata.updated"] {
+            #expect(OpenCodeSessionListEvent(event(type)) == nil)
+        }
+        #expect(OpenCodeSessionListEvent(event("session.step.first-token")) == .activity(sessionID: "ses_1", mayHaveSettled: false))
+    }
+
     @Test("v2 events carry their location directory")
     func v2Location() throws {
         let event = try JSONDecoder().decode(OpenCodeEvent.self, from: Data("""

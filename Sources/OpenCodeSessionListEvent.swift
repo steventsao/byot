@@ -10,6 +10,8 @@ enum OpenCodeSessionListEvent: Equatable, Sendable {
     case disposed
     case upserted(OpenCodeSession)
     case removed(sessionID: String)
+    /// Archived elsewhere and restored; the list must fetch it again.
+    case unarchived(sessionID: String)
     case renamed(sessionID: String, title: String?)
     case status(sessionID: String, OpenCodeSessionStatus)
     case failed(sessionID: String, message: String)
@@ -41,6 +43,15 @@ enum OpenCodeSessionListEvent: Equatable, Sendable {
             self = .upserted(session)
         case "session.deleted":
             self = .removed(sessionID: sessionID)
+        case "session.archived":
+            // The list shows unarchived sessions only.
+            self = .removed(sessionID: sessionID)
+        case "session.unarchived":
+            self = .unarchived(sessionID: sessionID)
+        case "session.viewed", "session.usage.updated", "session.metadata.updated", "session.permissions",
+             "session.instructions.updated", "session.asset.added", "session.asset.updated", "session.asset.removed":
+            // Bookkeeping outside a turn; not a reason to refetch status.
+            return nil
         case "session.renamed":
             self = .renamed(sessionID: sessionID, title: properties["title"]?.stringValue?.trimmedNonEmpty)
         case "session.status":

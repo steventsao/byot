@@ -1897,6 +1897,16 @@
         }
       }
     },
+    "Automatic, %@" : {
+      "localizations" : {
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "自动，%@"
+          }
+        }
+      }
+    },
     "Back to main session" : {
       "localizations" : {
         "zh-Hans" : {
@@ -2643,6 +2653,16 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "兼容（较新，未验证）"
+          }
+        }
+      }
+    },
+    "Compatible (OpenCode 2)" : {
+      "localizations" : {
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "兼容（OpenCode 2）"
           }
         }
       }
@@ -6934,16 +6954,6 @@
         }
       }
     },
-    "OpenCode 2. Some server features may be unavailable." : {
-      "localizations" : {
-        "zh-Hans" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "OpenCode 2。部分服务器功能可能不可用。"
-          }
-        }
-      }
-    },
     "OpenCode Project" : {
       "localizations" : {
         "zh-Hans" : {
@@ -7020,6 +7030,16 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "OpenCode 无法运行该命令。"
+          }
+        }
+      }
+    },
+    "OpenCode could not compact this session." : {
+      "localizations" : {
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "OpenCode 无法压缩此会话。"
           }
         }
       }
@@ -8178,6 +8198,16 @@
         }
       }
     },
+    "Quote in reply" : {
+      "localizations" : {
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "引用回复"
+          }
+        }
+      }
+    },
     "Ran %lld commands" : {
       "localizations" : {
         "zh-Hans" : {
@@ -9138,6 +9168,16 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "在 %2$@ 上的 %1$@ 中运行"
+          }
+        }
+      }
+    },
+    "Server default · last reply used %@" : {
+      "localizations" : {
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "服务器默认 · 上次回复使用 %@"
           }
         }
       }

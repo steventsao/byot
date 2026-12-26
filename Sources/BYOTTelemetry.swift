@@ -27,7 +27,7 @@ enum BYOTTelemetryEvent: String, CaseIterable, Sendable {
              "file_reference_count", "server_protocol"]
         case .turnCompleted:
             ["result", "duration_ms", "agent", "provider", "model", "input_tokens", "output_tokens",
-             "reasoning_tokens", "reply_count", "server_protocol"]
+             "reasoning_tokens", "reply_count", "failure_class", "http_status_bucket", "server_protocol"]
         case .errorOccurred: ["error_class", "surface", "url_error_code", "host_kind", "server_protocol"]
         case .nudgeOutcome: ["kind", "outcome", "completed_turns", "threshold"]
         }
@@ -93,7 +93,7 @@ final class BYOTTelemetry: @unchecked Sendable {
     static let disableEnvironment = "BYOT_TELEMETRY_DISABLED"
     static let shippingBundleIdentifier = "com.steventsao.byot"
     /// A PostHog project token only accepts writes; it is public by design.
-    static let projectToken = "phc_o7tybZgZzgjjVQE8b54kSRqEW2Q2g6yLznpbk6SyKvw5"
+    static let projectToken = "phc_Azk4Zh9XmCaESbXYesDujMzyVH3D3mNZdKbPM7Wk6Bdm"
     static let host = "https://us.i.posthog.com"
     /// Longer strings are free text by definition and drop the event.
     static let maximumStringLength = 64

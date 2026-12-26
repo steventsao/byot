@@ -13,18 +13,24 @@ struct OpenCodeCompatibilitySummary: Codable, Equatable, Sendable {
     var capabilitiesAvailable: Bool
     var advertisedCapabilities: [String]
     var detail: String?
+    // Optional so profiles saved before this field existed still decode (as v1).
+    var serverProtocol: OpenCodeServerProtocol?
 
     init(
         verdict: OpenCodeCompatibility,
         health: OpenCodeHealth,
-        capabilityProbe: OpenCodeCapabilityProbeResult
+        capabilityProbe: OpenCodeCapabilityProbeResult,
+        serverProtocol: OpenCodeServerProtocol = .v1
     ) {
         serverVersion = health.version
+        self.serverProtocol = serverProtocol
         switch verdict {
         case .compatible(let isVerifiedBaseline):
             state = .compatible
             self.isVerifiedBaseline = isVerifiedBaseline
-            detail = isVerifiedBaseline
+            // The 1.18.10 baseline is a v1 contract; "newer than the baseline"
+            // means nothing for an OpenCode 2 server.
+            detail = isVerifiedBaseline || serverProtocol == .v2
                 ? nil
                 : String(localized: "OpenCode \(health.version) is newer than the verified \(OpenCodeCompatibilityEvaluator.verifiedBaseline.description) baseline.")
         case .degraded(let reason):
@@ -49,7 +55,13 @@ struct OpenCodeCompatibilitySummary: Codable, Equatable, Sendable {
     var stateTitle: String {
         switch state {
         case .compatible:
-            isVerifiedBaseline ? String(localized: "Compatible (verified baseline)") : String(localized: "Compatible (newer, unverified)")
+            if serverProtocol == .v2 {
+                String(localized: "Compatible (OpenCode 2)")
+            } else if isVerifiedBaseline {
+                String(localized: "Compatible (verified baseline)")
+            } else {
+                String(localized: "Compatible (newer, unverified)")
+            }
         case .degraded:
             String(localized: "Degraded (usable with limits)")
         case .unsupported:

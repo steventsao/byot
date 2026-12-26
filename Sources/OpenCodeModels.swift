@@ -371,7 +371,7 @@ struct OpenCodeToolState: Codable, Equatable, Sendable {
     let output: String?
     let error: String?
     let time: OpenCodeToolTime?
-    /// What the tool recorded about itself (v1 `metadata`, v2 `structured`),
+    /// What the tool recorded about itself (v1 and 2.6 `metadata`, earlier v2 `structured`),
     /// cut down to the fields BYOT reads: a `task` call's subagent session
     /// and whether it runs in the background, and a shell run's streamed
     /// output, exit code and truncation. Other tools record whole files here
@@ -379,7 +379,7 @@ struct OpenCodeToolState: Codable, Equatable, Sendable {
     var metadata: [String: OpenCodeJSONValue]? = nil
 
     static let retainedMetadataKeys: Set<String> = [
-        "sessionId", "sessionID", "session_id", "background", "output", "exit", "truncated",
+        "sessionId", "sessionID", "session_id", "background", "status", "output", "exit", "truncated",
     ]
 
     static func retainedMetadata(_ metadata: [String: OpenCodeJSONValue]?) -> [String: OpenCodeJSONValue]? {

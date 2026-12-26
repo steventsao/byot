@@ -53,3 +53,35 @@ struct OpenCodeComposerDraftTests {
         #expect(try store.load().1 == [attachment])
     }
 }
+
+@Suite("Quote in reply (#137)")
+struct OpenCodeReplyQuoteTests {
+    @Test("Every line of a multi-line reply becomes a quote line")
+    func multiLine() {
+        #expect(OpenCodeReplyQuote.block("First line\nSecond line\n  indented") == "> First line\n> Second line\n>   indented")
+        #expect(OpenCodeReplyQuote.block("Windows\r\nline") == "> Windows\n> line")
+    }
+
+    @Test("Blank lines inside stay in the quote; blank lines around it are dropped")
+    func blankLines() {
+        #expect(OpenCodeReplyQuote.block("\n\nOne\n\n   \nTwo  \n\n") == "> One\n>\n>\n> Two")
+    }
+
+    @Test("An empty or blank selection quotes nothing and leaves the draft alone")
+    func emptySelection() {
+        #expect(OpenCodeReplyQuote.block("") == nil)
+        #expect(OpenCodeReplyQuote.block(" \n\t\n") == nil)
+        #expect(OpenCodeReplyQuote.appending("", to: "My draft") == "My draft")
+        #expect(OpenCodeReplyQuote.appending("  \n", to: "") == "")
+    }
+
+    @Test("The quote goes after the existing draft, then a blank line for the reply")
+    func keepsDraft() {
+        #expect(OpenCodeReplyQuote.appending("Use a cache", to: "") == "> Use a cache\n\n")
+        #expect(OpenCodeReplyQuote.appending("Use a cache", to: "   \n") == "> Use a cache\n\n")
+        #expect(OpenCodeReplyQuote.appending("Use a cache\nfor reads", to: "Thoughts on this?\n") ==
+            "Thoughts on this?\n\n> Use a cache\n> for reads\n\n")
+        let twice = OpenCodeReplyQuote.appending("B", to: OpenCodeReplyQuote.appending("A", to: "Draft"))
+        #expect(twice == "Draft\n\n> A\n\n> B\n\n")
+    }
+}

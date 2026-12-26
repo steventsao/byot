@@ -586,6 +586,10 @@ final class OpenCodeSessionBrowserStore: ObservableObject {
             remove(sessionID: id)
             parents[id] = nil
             if pendingInput.removeValue(forKey: id) != nil { liveRevision &+= 1 }
+        case .unarchived(let id):
+            archivedIDs.remove(id)
+            if case .removed? = sessionEdits[id] { sessionEdits[id] = nil }
+            followUp.reconcile = .sessions
         case .renamed(let id, let title):
             guard let session = sessions.first(where: { $0.id == id }) else { break }
             guard let title else {

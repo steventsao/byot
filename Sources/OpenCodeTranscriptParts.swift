@@ -46,11 +46,13 @@ enum OpenCodeTranscriptLayout {
     /// A prompt shows only what the user wrote, as upstream clients do: the
     /// synthetic text OpenCode adds for attached files and resources stays
     /// out of the pill, since the attachment itself is already shown.
+    /// Text that is only spaces and line breaks parses to no Markdown blocks,
+    /// so it would draw an empty prompt pill or a blank slot in a reply
+    /// (TestFlight AKKKHLpgDKdbfusZeotHt7Y).
     static func isVisible(_ part: OpenCodePart, inPrompt: Bool = false) -> Bool {
         switch part.type {
         case "text" where inPrompt && part.synthetic == true: false
-        case "text" where part.synthetic == true: part.text?.trimmedNonEmpty != nil
-        case "text", "reasoning": part.text?.isEmpty == false
+        case "text", "reasoning": part.text?.trimmedNonEmpty != nil
         case "tool": part.state != nil
         case "patch": part.files?.isEmpty == false
         case "step-finish": OpenCodeStepSummary(part: part) != nil
@@ -88,18 +90,35 @@ enum OpenCodeTranscriptFollow {
 
     /// How far the visible part of the transcript sits above its end. Zero or
     /// less is at the end, as is a transcript shorter than the screen.
+    /// `offset` is the scroll view's own content offset, which starts at minus
+    /// the top inset, and `viewportHeight` is the part between the insets.
     static func distanceFromEnd(
-        contentHeight: CGFloat, bottomInset: CGFloat, offset: CGFloat, viewportHeight: CGFloat
+        contentHeight: CGFloat, topInset: CGFloat, offset: CGFloat, viewportHeight: CGFloat
     ) -> CGFloat {
-        contentHeight + bottomInset - (offset + viewportHeight)
+        contentHeight - (offset + topInset + viewportHeight)
     }
 
-    /// Whether to follow after the scroll position moves. While the reader
-    /// scrolls, where they leave it decides; otherwise only reaching the end
-    /// turns following back on, so content that grows never turns it off.
-    static func follows(_ current: Bool, distanceFromEnd: CGFloat, readerIsScrolling: Bool) -> Bool {
-        let isAtEnd = distanceFromEnd <= endTolerance
-        return readerIsScrolling ? isAtEnd : current || isAtEnd
+    /// The scroll geometry following depends on.
+    struct Position: Equatable {
+        var contentHeight: CGFloat
+        var topInset: CGFloat
+        var offset: CGFloat
+        var viewportHeight: CGFloat
+
+        var distanceFromEnd: CGFloat {
+            OpenCodeTranscriptFollow.distanceFromEnd(
+                contentHeight: contentHeight, topInset: topInset, offset: offset, viewportHeight: viewportHeight)
+        }
+    }
+
+    /// Whether to follow after the scroll position moves. Reaching the end turns
+    /// following on. Only the reader turns it off, by scrolling toward history
+    /// past the tolerance: output that arrives moves the end, not the reader, so
+    /// it never turns following off, even while a fling to the end settles.
+    static func follows(_ current: Bool, from old: Position, to new: Position, readerIsScrolling: Bool) -> Bool {
+        if new.distanceFromEnd <= endTolerance { return true }
+        guard readerIsScrolling, new.contentHeight == old.contentHeight else { return current }
+        return new.offset < old.offset ? false : current
     }
 
     /// Whether to scroll to the end once the content changes size. Never under
@@ -537,9 +556,23 @@ struct OpenCodeTurnHeader: Equatable, Sendable {
         }
     }
 
+    /// A running turn's time shows on the status line under it, the one live
+    /// sign that OpenCode works (as in OpenCode's app); the header above the
+    /// replies shows once the turn ends.
+    var showsAboveReplies: Bool { ending != nil }
+
+    /// What the status line under a running turn says while OpenCode works:
+    /// how long the turn has run. Nil keeps the phase's own title.
+    static func statusLine(phase: BYOTActivityPhase, runningTurn: OpenCodeTranscriptTurn?,
+                           now: Date = .now) -> String? {
+        guard phase == .working, let runningTurn,
+              let header = OpenCodeTurnHeader(turn: runningTurn, isRunning: true) else { return nil }
+        return header.title(now: now)
+    }
+
     /// The running header counts from the prompt on this device's clock, so
     /// a server clock a day or more away shows no time rather than a wrong
-    /// one; a running turn then has no header, as the activity row says it works.
+    /// one; the status line then just says it works.
     func title(now: Date = .now) -> String? {
         let elapsed = (finishedAt ?? now).timeIntervalSince(startedAt)
         guard elapsed < 86_400 else {
@@ -731,6 +764,10 @@ struct OpenCodeToolRunSummary: Equatable, Sendable {
         isRunning = statuses.contains { $0 == "running" || $0 == "pending" }
         hasFailure = statuses.contains("error")
     }
+
+    /// The run's line shows its own working glyph only while folded; open, the
+    /// running tool's row shows it, so one tool never shows two.
+    func showsRunningIndicator(isExpanded: Bool) -> Bool { isRunning && !isExpanded }
 
     var accessibilityLabel: String {
         [title, isRunning ? String(localized: "Running") : nil, hasFailure ? String(localized: "Failed") : nil]

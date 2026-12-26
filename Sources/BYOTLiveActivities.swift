@@ -81,7 +81,7 @@ struct BYOTTurnSnapshot: Equatable, Sendable {
             value("filePath", "path", "file").map { URL(fileURLWithPath: $0).lastPathComponent }
         case "glob", "grep": value("pattern", "query")
         case "webfetch": value("url").flatMap { URL(string: $0)?.host() }
-        case "bash", "shell", "task": value("description")
+        case "bash", "shell", "task", "subagent": value("description")
         default: nil
         }
         return value?.trimmedWidgetText

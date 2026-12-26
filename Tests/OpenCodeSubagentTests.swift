@@ -96,6 +96,40 @@ struct OpenCodeSubagentTests {
         #expect(OpenCodeSubagentTask(part: part)?.sessionID == "ses_v2child")
     }
 
+    @Test("OpenCode 2.6 names the tool `subagent`, its agent `agent`, and records the child under `metadata`")
+    func currentSubagentTool() throws {
+        let input: OpenCodeJSONValue = .object(["agent": .string("explore"), "description": .string("Find callers"), "prompt": .string("Look")])
+        let started: OpenCodeJSONValue = .object(["sessionID": .string("ses_v26child"), "status": .string("running")])
+        let output: OpenCodeJSONValue = .array([.object(["type": .string("text"), "text": .string("The subagent is working in the background (sessionID: ses_v26child).")])])
+        var reducer = OpenCodeTranscriptReducer()
+        reducer.replace(with: [OpenCodeMessageEnvelope(
+            info: try decode(#"{"id":"msg_a","sessionID":"ses_parent","role":"assistant","time":{"created":1}}"#), parts: [])])
+        func send(_ type: String, _ fields: [String: OpenCodeJSONValue]) {
+            var data: [String: OpenCodeJSONValue] = [
+                "sessionID": .string("ses_parent"), "assistantMessageID": .string("msg_a"), "id": .string("call_sub")]
+            data.merge(fields) { $1 }
+            #expect(reducer.applyV2(OpenCodeEvent(id: "evt_\(type)", type: type, properties: data, created: 2, isV2: true)) == .changed)
+        }
+        send("session.tool.input.started", ["name": .string("subagent")])
+        send("session.tool.called", ["input": input, "executed": .bool(true)])
+        send("session.tool.progress", ["metadata": started])
+        let runningPart = try #require(reducer.messages.first?.parts.first)
+        let running = try #require(OpenCodeSubagentTask(part: runningPart))
+        #expect(running.sessionID == "ses_v26child" && running.agent == "explore" && running.description == "Find callers")
+        #expect(!running.isBackground)
+        #expect(OpenCodeSubagentTask.sessionIDs(in: reducer.messages) == ["ses_v26child"])
+        #expect(OpenCodeSubagentTask.containsTask(in: reducer.messages))
+        send("session.tool.success", ["metadata": started, "content": output, "executed": .bool(true)])
+        // The call returns at once while the child keeps working.
+        let finishedPart = try #require(reducer.messages.first?.parts.first)
+        #expect(OpenCodeSubagentTask(part: finishedPart)?.isBackground == true)
+
+        let state = try #require(OpenCodeV2Normalization.toolState(
+            ["status": .string("completed"), "input": input, "metadata": started, "content": output],
+            time: ["created": .number(1), "ran": .number(1), "completed": .number(2)]))
+        #expect(state.metadata?["sessionID"] == .string("ses_v26child"))
+    }
+
     @Test("Subagent titles split into the task and a readable agent name")
     func titles() {
         #expect(OpenCodeSubagentTitle.parse("Find callers (@explore subagent)") == ("Find callers", "explore"))

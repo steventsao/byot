@@ -1,6 +1,6 @@
 import Foundation
 
-enum OpenCodeServerProtocol: String, Equatable, Sendable {
+enum OpenCodeServerProtocol: String, Codable, Equatable, Sendable {
     case v1
     case v2
 }

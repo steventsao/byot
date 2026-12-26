@@ -62,6 +62,8 @@ final class OpenCodeSessionStore: ObservableObject {
     /// The turn byot asked for most recently, for the anonymous
     /// `turn_completed` event. Turns started elsewhere are not reported.
     private var telemetryTurn: BYOTTelemetryTurn?
+    /// The server's error for the running turn, kept for `turn_completed`.
+    private var telemetryTurnFailure: OpenCodeMessageError?
     /// What byot asks for after this turn finished well, if anything.
     @Published private(set) var nudge: BYOTNudgeAsk?
     private let nudgeGate: BYOTNudgeGate
@@ -72,6 +74,8 @@ final class OpenCodeSessionStore: ObservableObject {
     @Published private(set) var todoProgress = OpenCodeTodoProgress()
     @Published private(set) var revertMessageID: String?
     @Published private(set) var restoredPrompt: OpenCodeRestoredPrompt?
+    /// Reply text the user chose to quote, waiting for the composer (#137).
+    @Published private(set) var quotedReply: OpenCodeQuotedReply?
     @Published private(set) var forkedSession: OpenCodeSession?
     @Published private(set) var childSessions: [OpenCodeSession] = []
     @Published private(set) var parentSession: OpenCodeSession?
@@ -279,6 +283,19 @@ final class OpenCodeSessionStore: ObservableObject {
             }
         }) else { return nil }
         return recoverablePrompt(in: [messages[userIndex]])
+    }
+
+    /// The model the server ran this session's latest reply on, to name what
+    /// Automatic means here. OpenCode resolves a prompt that names no model on
+    /// the server (agent model, then config `model`, then recent, then a
+    /// provider default), so the last reply is the honest answer. Nil before
+    /// the first reply.
+    var automaticModelName: String? {
+        guard let info = messages.last(where: {
+            $0.info.role == "assistant" && $0.info.modelID?.trimmedNonEmpty != nil
+        })?.info, let modelID = info.modelID else { return nil }
+        return catalogModels.first { $0.providerID == info.providerID && $0.modelID == modelID }?.modelName
+            ?? modelID
     }
 
     var canRetryWithSelectedModel: Bool {
@@ -674,7 +691,7 @@ final class OpenCodeSessionStore: ObservableObject {
             return true
         }
         // Another client (TUI, web, `plan_exit`) switched this v2 session's agent.
-        if event.type == "session.agent.switched" || event.type == "session.next.agent.switched",
+        if ["session.agent.switched", "session.next.agent.switched", "session.agent.selected"].contains(event.type),
            event.sessionID == session.id, let agent = event.properties["agent"]?.stringValue {
             composerCatalog.inheritedAgent = agent
             return true
@@ -706,6 +723,14 @@ final class OpenCodeSessionStore: ObservableObject {
     }
 
     func consumeRestoredPrompt() { restoredPrompt = nil }
+
+    /// Hands reply text to the composer as a quote; the draft keeps what it has.
+    func quoteInReply(_ text: String) {
+        guard OpenCodeReplyQuote.block(text) != nil else { return }
+        quotedReply = OpenCodeQuotedReply(text: text)
+    }
+
+    func consumeQuotedReply() { quotedReply = nil }
     func consumeForkedSession() { forkedSession = nil }
 
     func performSessionAction(_ action: OpenCodeSessionAction, messageID: String? = nil) async {
@@ -1286,8 +1311,20 @@ final class OpenCodeSessionStore: ObservableObject {
             try Task.checkCancellation()
             guard isCurrentPromptDispatch(dispatchID) else { return }
             submittedPrompts[prompt.messageID] = prompt
-            try await service.sendPrompt(sessionID: session.id, directory: directory,
-                                         workspace: workspace, prompt: prompt)
+            do {
+                try await service.sendPrompt(sessionID: session.id, directory: directory,
+                                             workspace: workspace, prompt: prompt)
+            } catch where Self.shouldRetryTransientSendError(
+                error,
+                prompt: prompt,
+                observedServerActivity: promptQueue.hasObservedServerActivity
+            ) {
+                try await Task.sleep(for: .milliseconds(400))
+                try Task.checkCancellation()
+                guard isCurrentPromptDispatch(dispatchID) else { return }
+                try await service.sendPrompt(sessionID: session.id, directory: directory,
+                                             workspace: workspace, prompt: prompt)
+            }
             try Task.checkCancellation()
             guard isCurrentPromptDispatch(dispatchID) else { return }
             let observedServerActivity = promptQueue.hasObservedServerActivity
@@ -1331,6 +1368,20 @@ final class OpenCodeSessionStore: ObservableObject {
             let server = BYOTTelemetry.shared.block == nil ? await service.telemetryServer() : nil
             BYOTTelemetry.shared.record(.errorOccurred, BYOTTelemetryOpenCode.errorOccurred(detail, surface: .send, server: server))
         }
+    }
+
+    /// Retry a plain prompt once when a stale mobile keep-alive or TLS session
+    /// drops before the server acknowledges the turn (-1005 / -1200). Slash and
+    /// shell commands are never retried automatically.
+    static func shouldRetryTransientSendError(
+        _ error: any Error,
+        prompt: OpenCodeQueuedPrompt,
+        observedServerActivity: Bool
+    ) -> Bool {
+        guard prompt.command == nil, observedServerActivity == false else { return false }
+        guard let code = BYOTTelemetryOpenCode.urlErrorCode(error) else { return false }
+        return code == URLError.networkConnectionLost.rawValue
+            || code == URLError.secureConnectionFailed.rawValue
     }
 
     func reloadModels() async {
@@ -1769,6 +1820,7 @@ final class OpenCodeSessionStore: ObservableObject {
         case "session.error":
             if let sessionError: OpenCodeMessageError = decode(event.properties["error"]) {
                 errorMessage = sessionError.displayMessage
+                telemetryTurnFailure = sessionError
                 BYOTTelemetry.shared.record(.errorOccurred, BYOTTelemetryOpenCode.turnFailed(sessionError))
             }
             // OpenCode normally follows session.error with idle, but clients
@@ -1796,10 +1848,19 @@ final class OpenCodeSessionStore: ObservableObject {
         case "session.execution.failed", "session.execution.interrupted":
             if event.type == "session.execution.failed" {
                 errorMessage = OpenCodeFailure(message: String(localized: "The turn failed."), details: event.properties["error"]?.objectValue).message
-                BYOTTelemetry.shared.record(.errorOccurred, BYOTTelemetryOpenCode.turnFailed(details: event.properties["error"]?.objectValue))
+                let failure = BYOTTelemetryOpenCode.messageError(details: event.properties["error"]?.objectValue)
+                telemetryTurnFailure = failure
+                BYOTTelemetry.shared.record(.errorOccurred, BYOTTelemetryOpenCode.turnFailed(failure))
             }
             settleTurnLocally(dismissingUnansweredPrompt: false)
             scheduleMessageRefresh()
+        case "session.compaction.failed":
+            // An automatic compaction that fails surfaces through the turn itself.
+            if event.properties["reason"]?.stringValue == "manual" {
+                errorMessage = OpenCodeFailure(message: String(localized: "OpenCode could not compact this session."),
+                                               details: event.properties["error"]?.objectValue).message
+            }
+            applyV2Transcript(event)
         case "session.retry.scheduled", "session.next.retried":
             statusMutationGeneration &+= 1
             applyEventStatus(.retry(attempt: Int(event.properties["attempt"]?.numberValue ?? 1),
@@ -2271,6 +2332,8 @@ final class OpenCodeSessionStore: ObservableObject {
     private func recordTurnCompletionIfNeeded(from previous: OpenCodeSessionStatus) {
         guard previous.isActive, status.isActive == false, let turn = telemetryTurn else { return }
         telemetryTurn = nil
+        let failure = telemetryTurnFailure
+        telemetryTurnFailure = nil
         guard isRunning else { return }
         let result = if isStoppingTurn {
             "stopped"
@@ -2280,7 +2343,7 @@ final class OpenCodeSessionStore: ObservableObject {
             "completed"
         }
         BYOTTelemetry.shared.record(.turnCompleted, BYOTTelemetryOpenCode.turnCompleted(
-            turn, result: result, messages: messages, now: .now))
+            turn, result: result, failure: failure, messages: messages, now: .now))
         // A finished turn is the value moment the star or review ask waits for.
         if result == "completed", nudge == nil, let ask = nudgeGate.recordValueMoment() {
             nudge = ask
@@ -2345,6 +2408,7 @@ final class OpenCodeSessionStore: ObservableObject {
         didStatusProbeFailWithFreshTranscript = false
         beginCurrentTurnActivityTracking()
         telemetryTurn = BYOTTelemetryTurn(prompt: prompt, startedAt: .now)
+        telemetryTurnFailure = nil
         markOptimisticBusy()
         isSending = true
         let dispatchID = UUID()
@@ -2680,3 +2744,5 @@ final class OpenCodeSessionStore: ObservableObject {
     }
 #endif
 }
+
+extension OpenCodeSessionStore: AgentTextQuoteTarget {}

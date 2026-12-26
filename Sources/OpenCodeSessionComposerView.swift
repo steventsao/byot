@@ -291,6 +291,15 @@ struct OpenCodeSessionComposerView: View {
             }
             store.consumeRestoredShellCommand()
         }
+        .onChange(of: store.quotedReply) { _, quote in
+            guard let quote else { return }
+            // A quote is message text, so the composer leaves shell mode; what
+            // was typed stays, above the quote.
+            setShellMode(false, refocus: false)
+            text = OpenCodeReplyQuote.appending(quote.text, to: text)
+            isFocused = true
+            store.consumeQuotedReply()
+        }
         .onChange(of: remoteReferences) { _, _ in saveDraft() }
         .onChange(of: attachments) { _, _ in saveDraftAttachments() }
         .task {
@@ -539,7 +548,7 @@ struct OpenCodeSessionComposerView: View {
             Group {
                 if density.showsModelName {
                     HStack(spacing: 6) {
-                        Text(store.selectedModel?.modelName ?? String(localized: "Automatic"))
+                        Text(store.selectedModel?.modelName ?? store.automaticModelName ?? String(localized: "Automatic"))
                             .lineLimit(dynamicTypeSize.isAccessibilitySize ? 2 : 1)
                             .truncationMode(.tail)
                             // Beside icon-only knobs a long name ellipsizes in the
@@ -565,7 +574,7 @@ struct OpenCodeSessionComposerView: View {
         .accessibilityIdentifier("opencode-model-picker")
         .accessibilityValue(store.selectedModel.map {
             "\($0.modelName), \($0.providerName)"
-        } ?? "Automatic")
+        } ?? store.automaticModelName.map { String(localized: "Automatic, \($0)") } ?? String(localized: "Automatic"))
     }
 
     private var attachmentButton: some View {

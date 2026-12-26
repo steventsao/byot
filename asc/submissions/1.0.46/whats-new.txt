@@ -1,0 +1,12 @@
+Catches up with OpenCode 2.6:
+
+- Subagents show up again: see which agent is working and what it is doing, and tap to open its conversation.
+- Changes has a Turn tab with the files one turn changed.
+- Switching the agent or model, or archiving a session, in another OpenCode app shows up here right away.
+- A compaction that fails says so, instead of looking finished.
+
+Also new:
+
+- Quote part of a reply in your next message.
+- With Automatic selected, see which model the last reply used.
+- One working indicator per turn, no empty bubbles, and prompts retry after a brief connection drop.

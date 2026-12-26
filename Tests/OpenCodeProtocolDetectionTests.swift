@@ -252,11 +252,29 @@ struct OpenCodeProtocolDetectionTests {
 
         let summary = try await client.probeCompatibility()
 
-        #expect(summary.state == .degraded)
+        // #130: a healthy v2 server is compatible, whatever its version string.
+        #expect(summary.state == .compatible)
         #expect(summary.serverVersion == "0.0.0-beta-17595")
-        let detail = try #require(summary.detail)
-        #expect(detail.contains("OpenCode 2"))
-        #expect(detail.contains("Upgrade the OpenCode CLI") == false)
+        #expect(summary.serverProtocol == .v2)
+        #expect(summary.detail == nil)
+        #expect(summary.stateTitle == "Compatible (OpenCode 2)")
+    }
+
+    @Test("compatibility probe against an OpenCode 2 release is compatible, not degraded (#130)")
+    func compatibilityProbeAgainstV2Release() async throws {
+        let (client, stub) = makeStubbedClient(responses: [
+            "/global/health": .html("<!doctype html><html><title>OpenCode</title></html>"),
+            "/api/info": .json(#"{"version":"2.4.1","pid":17095,"urls":["http://127.0.0.1:4296"]}"#),
+        ])
+
+        let summary = try await client.probeCompatibility()
+
+        #expect(summary.state == .compatible)
+        #expect(summary.serverVersion == "2.4.1")
+        #expect(summary.isVerifiedBaseline == false)
+        #expect(summary.detail == nil)
+        #expect(summary.redactedSummary.contains("newer than the verified") == false)
+        #expect(stub.recordedPaths().contains("/experimental/capabilities") == false)
     }
 
     @Test("evaluator treats 0.x beta versions as OpenCode 2, not as an outdated v1")

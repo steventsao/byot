@@ -215,15 +215,11 @@ struct OpenCodeSessionScreen: View {
                 HStack(spacing: 12) {
                     sessionHeader
                     Spacer(minLength: 8)
-                    contextMeter
                     sessionStatus
                 }
                 VStack(alignment: .leading, spacing: 8) {
                     sessionHeader
-                    HStack(spacing: 12) {
-                        contextMeter
-                        sessionStatus
-                    }
+                    sessionStatus
                 }
                 .frame(maxWidth: .infinity, alignment: .leading)
             }
@@ -373,75 +369,82 @@ struct OpenCodeSessionScreen: View {
     private var transcript: some View {
         ScrollViewReader { proxy in
             ScrollView {
-                LazyVStack(alignment: .leading, spacing: 20) {
-                    if let offline = store.offlineTranscript, let errorMessage = store.errorMessage {
-                        // One notice covers the failed load and the dropped event stream.
-                        OpenCodeOfflineNotice(
-                            subject: .transcript,
-                            savedAt: offline.savedAt,
-                            detail: errorMessage,
-                            isTruncated: offline.isTruncated,
-                            isRetrying: store.isLoading,
-                            retry: refreshSession
-                        )
-                    } else if let errorMessage = store.errorMessage, hasConversationContent {
-                        ErrorBanner(
-                            message: errorMessage,
-                            actionTitle: String(localized: "Refresh"),
-                            action: refreshSession
-                        )
-                    }
-
-                    if let eventErrorMessage = store.eventErrorMessage,
-                       store.offlineTranscript == nil || store.errorMessage == nil,
-                       eventErrorMessage != store.errorMessage {
-                        ErrorBanner(
-                            message: eventErrorMessage,
-                            actionTitle: String(localized: "Refresh"),
-                            action: refreshSession
-                        )
-                    }
-
-                    if let actionErrorMessage = store.actionErrorMessage,
-                       actionErrorMessage != store.errorMessage,
-                       actionErrorMessage != store.eventErrorMessage {
-                        ErrorBanner(
-                            message: actionErrorMessage,
-                            actionTitle: String(localized: "Refresh"),
-                            action: refreshSession
-                        )
-                    }
-
-                    if store.revertMessageID != nil {
-                        VStack(alignment: .leading, spacing: 8) {
-                            Label("Conversation rewound", systemImage: "arrow.uturn.backward")
-                                .font(.cleanBodySemibold)
-                            Text("Edit the restored prompt to take a different direction, or redo the turn. Queued prompts are paused for review.")
-                                .font(.cleanCaption).foregroundStyle(.secondary)
-                            Button("Redo turn") { Task { await store.performSessionAction(.redo) } }
-                                .disabled(store.actionUnavailableReason(.redo) != nil)
+                let rows = OpenCodeConversationRow.rows(
+                    OpenCodeShellTranscript.rows(for: store.messages, local: store.localShell))
+                let runningID = runningTurnID(in: rows)
+                VStack(alignment: .leading, spacing: 20) {
+                    LazyVStack(alignment: .leading, spacing: 20) {
+                        if let offline = store.offlineTranscript, let errorMessage = store.errorMessage {
+                            // One notice covers the failed load and the dropped event stream.
+                            OpenCodeOfflineNotice(
+                                subject: .transcript,
+                                savedAt: offline.savedAt,
+                                detail: errorMessage,
+                                isTruncated: offline.isTruncated,
+                                isRetrying: store.isLoading,
+                                retry: refreshSession
+                            )
+                        } else if let errorMessage = store.errorMessage, hasConversationContent {
+                            ErrorBanner(
+                                message: errorMessage,
+                                actionTitle: String(localized: "Refresh"),
+                                action: refreshSession
+                            )
                         }
-                        .padding(12)
-                        .background(BYOTBrand.elevatedSurface, in: RoundedRectangle(cornerRadius: BYOTBrand.controlRadius))
-                    }
 
-                    let rows = OpenCodeConversationRow.rows(
-                        OpenCodeShellTranscript.rows(for: store.messages, local: store.localShell))
-                    let runningID = runningTurnID(in: rows)
-                    ForEach(rows) { row in
-                        switch row {
-                        case .turn(let turn):
-                            messageRow(turn.prompt).id(turn.prompt.id)
-                            if !turn.replies.isEmpty || turn.id == runningID {
-                                OpenCodeTurnRepliesView(turn: turn, isRunning: turn.id == runningID,
-                                                        isExpanded: expansion(ofTurn: turn.id))
-                                    .id("replies:" + turn.id)
+                        if let eventErrorMessage = store.eventErrorMessage,
+                           store.offlineTranscript == nil || store.errorMessage == nil,
+                           eventErrorMessage != store.errorMessage {
+                            ErrorBanner(
+                                message: eventErrorMessage,
+                                actionTitle: String(localized: "Refresh"),
+                                action: refreshSession
+                            )
+                        }
+
+                        if let actionErrorMessage = store.actionErrorMessage,
+                           actionErrorMessage != store.errorMessage,
+                           actionErrorMessage != store.eventErrorMessage {
+                            ErrorBanner(
+                                message: actionErrorMessage,
+                                actionTitle: String(localized: "Refresh"),
+                                action: refreshSession
+                            )
+                        }
+
+                        if store.revertMessageID != nil {
+                            VStack(alignment: .leading, spacing: 8) {
+                                Label("Conversation rewound", systemImage: "arrow.uturn.backward")
+                                    .font(.cleanBodySemibold)
+                                Text("Edit the restored prompt to take a different direction, or redo the turn. Queued prompts are paused for review.")
+                                    .font(.cleanCaption).foregroundStyle(.secondary)
+                                Button("Redo turn") { Task { await store.performSessionAction(.redo) } }
+                                    .disabled(store.actionUnavailableReason(.redo) != nil)
                             }
-                        case .reply(let message): messageRow(message).id(message.id)
-                        case .shell(let run): shellRow(run).id(run.id)
+                            .padding(12)
+                            .background(BYOTBrand.elevatedSurface, in: RoundedRectangle(cornerRadius: BYOTBrand.controlRadius))
+                        }
+
+                        ForEach(rows) { row in
+                            switch row {
+                            case .turn(let turn):
+                                messageRow(turn.prompt).id(turn.prompt.id)
+                                if !turn.replies.isEmpty || turn.id == runningID {
+                                    OpenCodeTurnRepliesView(turn: turn, isRunning: turn.id == runningID,
+                                                            isExpanded: expansion(ofTurn: turn.id))
+                                        .id("replies:" + turn.id)
+                                }
+                            case .reply(let message): messageRow(message).id(message.id)
+                            case .shell(let run): shellRow(run).id(run.id)
+                            }
                         }
                     }
 
+                    // What follows the conversation stays out of the lazy stack. There,
+                    // rows built ahead of the screen took heights estimated from a turn
+                    // several screens tall; with the reader resting just above them,
+                    // the stack kept building and dropping them and held the main
+                    // thread at 100%.
                     if store.todoProgress.totalCount > 0 && !showsTranscriptLoading {
                         Button { isShowingTasks = true } label: {
                             HStack {
@@ -488,13 +491,9 @@ struct OpenCodeSessionScreen: View {
                     }
 
                     if showsSessionActivity && !showsTranscriptLoading {
-                        BYOTActivityView(
-                            sessionActivityPhase,
-                            title: sessionActivityTitle,
-                            detail: sessionActivityDetail,
-                            layout: sessionActivityPhase == .thinking || sessionActivityPhase == .working ? .indicator : .inline,
-                            accessibilityLabel: sessionActivityAccessibilityLabel
-                        )
+                        sessionActivityRow(runningTurn: rows.last.flatMap { row -> OpenCodeTranscriptTurn? in
+                            if case .turn(let turn) = row, turn.id == runningID { turn } else { nil }
+                        })
                         .id("opencode-session-activity")
                     }
 
@@ -782,6 +781,11 @@ struct OpenCodeSessionScreen: View {
                             .disabled(action.isDisabled)
                     }
                 }
+        } else if store.subagentFamily == nil {
+            // Long-press a reply, or select part of it, to quote it into the
+            // composer (#137). Subagent sessions have no composer.
+            OpenCodeMessageView(message: message, turnMessageID: turnMessageID(for: message))
+                .environment(\.agentTextQuoteTarget, store)
         } else {
             OpenCodeMessageView(message: message, turnMessageID: turnMessageID(for: message))
         }
@@ -1001,13 +1005,6 @@ struct OpenCodeSessionScreen: View {
     }
 
     @ViewBuilder
-    private var contextMeter: some View {
-        if let meter = OpenCodeContextMeterPresentation(usage: store.usage) {
-            OpenCodeContextMeter(presentation: meter) { isShowingUsage = true }
-        }
-    }
-
-    @ViewBuilder
     private var sharedIndicator: some View {
         if store.sharePresentation.isAvailable {
             Button { isShowingShare = true } label: {
@@ -1024,10 +1021,17 @@ struct OpenCodeSessionScreen: View {
         }
     }
 
+    // While a turn runs, the status line at the end of the transcript is the
+    // one sign it works (TestFlight AMpP1fBN8wzsj2qZ2Ai94so).
+    @ViewBuilder
     private var sessionStatus: some View {
-        OpenCodeStatusLabel(status: store.status, eventConnected: store.isEventConnected,
-                            isStatusKnown: store.isStatusReady || store.status.isActive)
-            .fixedSize()
+        let isStatusKnown = store.isStatusReady || store.status.isActive
+        if OpenCodeStatusLabel.showsInSessionHeader(status: store.status, eventConnected: store.isEventConnected,
+                                                    isStatusKnown: isStatusKnown) {
+            OpenCodeStatusLabel(status: store.status, eventConnected: store.isEventConnected,
+                                isStatusKnown: isStatusKnown)
+                .fixedSize()
+        }
     }
 
     private var isPresentingSheet: Bool {
@@ -1070,6 +1074,33 @@ struct OpenCodeSessionScreen: View {
                 : .working
         case .retry:
             return .retrying
+        }
+    }
+
+    /// The status line at the end of the transcript, where the turn's next row
+    /// will land, as in OpenCode's app. Working, it counts how long the turn
+    /// has run; the count is not announced, so VoiceOver hears the state once.
+    @ViewBuilder
+    private func sessionActivityRow(runningTurn: OpenCodeTranscriptTurn?) -> some View {
+        let phase = sessionActivityPhase
+        if phase == .thinking || phase == .working {
+            TimelineView(.periodic(from: .now, by: 1)) { context in
+                BYOTActivityView(
+                    phase,
+                    title: OpenCodeTurnHeader.statusLine(phase: phase, runningTurn: runningTurn, now: context.date),
+                    layout: .compact
+                )
+                .monospacedDigit()
+                .padding(.vertical, 4)
+            }
+        } else {
+            BYOTActivityView(
+                phase,
+                title: sessionActivityTitle,
+                detail: sessionActivityDetail,
+                layout: .inline,
+                accessibilityLabel: sessionActivityAccessibilityLabel
+            )
         }
     }
 
@@ -1182,16 +1213,16 @@ private struct OpenCodeTranscriptFollowing: ViewModifier {
                     // a lazy list can also stop short as its rows take their real heights.
                     if phase == .idle, oldPhase != .idle, followsLatest { catchUp() }
                 }
-                .onScrollGeometryChange(for: CGFloat.self) { geometry in
-                    OpenCodeTranscriptFollow.distanceFromEnd(
+                .onScrollGeometryChange(for: OpenCodeTranscriptFollow.Position.self) { geometry in
+                    OpenCodeTranscriptFollow.Position(
                         contentHeight: geometry.contentSize.height,
-                        bottomInset: geometry.contentInsets.bottom,
+                        topInset: geometry.contentInsets.top,
                         offset: geometry.contentOffset.y,
                         viewportHeight: geometry.containerSize.height
                     )
-                } action: { _, distance in
+                } action: { old, new in
                     followsLatest = OpenCodeTranscriptFollow.follows(
-                        followsLatest, distanceFromEnd: distance, readerIsScrolling: isReaderScrolling
+                        followsLatest, from: old, to: new, readerIsScrolling: isReaderScrolling
                     )
                 }
                 .onScrollGeometryChange(for: CGFloat.self) { geometry in
@@ -1294,8 +1325,8 @@ private struct OpenCodeTurnRepliesView: View {
         let content = OpenCodeTurnContent(turn: turn)
         let items = isRunning || isExpanded || !content.canFold ? content.items : content.folded
         VStack(alignment: .leading, spacing: 12) {
-            if let header = OpenCodeTurnHeader(turn: turn, isRunning: isRunning) {
-                headerRow(header, canFold: !isRunning && content.canFold)
+            if let header = OpenCodeTurnHeader(turn: turn, isRunning: isRunning), header.showsAboveReplies {
+                headerRow(header, canFold: content.canFold)
             }
             ForEach(items) { item in
                 itemView(item, isNewest: isRunning && item.id == items.last?.id)
@@ -1307,13 +1338,7 @@ private struct OpenCodeTurnRepliesView: View {
 
     @ViewBuilder
     private func headerRow(_ header: OpenCodeTurnHeader, canFold: Bool) -> some View {
-        if header.ending == nil {
-            TimelineView(.periodic(from: .now, by: 1)) { context in
-                if let title = header.title(now: context.date) {
-                    headerLabel(title, canFold: false)
-                }
-            }
-        } else if let title = header.title() {
+        if let title = header.title() {
             if canFold {
                 Button {
                     withAnimation(reduceMotion ? nil : .easeOut(duration: BYOTBrand.Motion.quick)) { isExpanded.toggle() }
@@ -1391,6 +1416,7 @@ private struct OpenCodeToolRunView: View {
 
     var body: some View {
         let summary = OpenCodeToolRunSummary(tools: entries.map(\.part).filter { $0.type == "tool" })
+        let isExpanded = chosenExpansion ?? opensByItself
         DisclosureGroup(isExpanded: Binding {
             chosenExpansion ?? opensByItself
         } set: {
@@ -1410,7 +1436,7 @@ private struct OpenCodeToolRunView: View {
                     .multilineTextAlignment(.leading)
                     .fixedSize(horizontal: false, vertical: true)
                     .frame(maxWidth: .infinity, alignment: .leading)
-                if summary.isRunning {
+                if summary.showsRunningIndicator(isExpanded: isExpanded) {
                     BYOTActivityGlyph(phase: .working, size: 14, tint: .secondary)
                         .frame(width: 14, height: 14)
                 } else if summary.hasFailure {

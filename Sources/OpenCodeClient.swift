@@ -84,7 +84,8 @@ struct OpenCodeClient: Sendable {
             return OpenCodeCompatibilitySummary(
                 verdict: verdict,
                 health: probe.health,
-                capabilityProbe: .unavailable
+                capabilityProbe: .unavailable,
+                serverProtocol: probe.protocol
             )
         }
         let capabilityProbe =
@@ -94,7 +95,8 @@ struct OpenCodeClient: Sendable {
         return OpenCodeCompatibilitySummary(
             verdict: verdict,
             health: probe.health,
-            capabilityProbe: capabilityProbe
+            capabilityProbe: capabilityProbe,
+            serverProtocol: probe.protocol
         )
     }
 
